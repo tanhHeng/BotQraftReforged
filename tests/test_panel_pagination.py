@@ -1,81 +1,55 @@
-"""Exercise panel pagination through a real local HTTP transport."""
-import unittest
-
+"""Panel pagination through the real HTTP transport."""
+import pytest
 from aiohttp import web
 
-from botqraft.config import ConfigManager
-from botqraft.network.api_client import ApiClient
 from botqraft.network.exception import PlatformError
-from botqraft.runtime import Runtime
+
+TRACE_ID = 'pagination-test-trace'
 
 
-class PanelPaginationTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        self.responses = []
-        self.queries = []
-        app = web.Application()
-        app.router.add_post('/app/getAppAccessToken', self.token)
-        app.router.add_get('/v2/panels', self.panels)
-        self.runner = web.AppRunner(app)
-        await self.runner.setup()
-        site = web.TCPSite(self.runner, '127.0.0.1', 0)
-        await site.start()
-        runtime = Runtime()
-        runtime.config_manager = ConfigManager(runtime.logger, 'unused-test-config.yml')
-        self.client = ApiClient(runtime)
-        self.client._base_url = 'http://127.0.0.1:{}'.format(self.runner.addresses[0][1])
-        await self.client.start()
+@pytest.fixture
+async def panel_pages(platform):
+    """Responses served in order to GET /v2/panels."""
+    pages = []
 
-    async def asyncTearDown(self):
-        await self.client.close()
-        await self.runner.cleanup()
+    @platform.route('GET', '/v2/panels')
+    async def serve(call):
+        return web.json_response(pages.pop(0), headers={'X-Tps-trace-ID': TRACE_ID})
 
-    async def token(self, request):
-        return web.json_response({'access_token': 'local-pagination-test-token', 'expires_in': 3600})
-
-    async def panels(self, request):
-        self.queries.append(dict(request.query))
-        return web.json_response(self.responses.pop(0), headers={'X-Tps-trace-ID': 'pagination-test-trace'})
-
-    async def test_final_page_may_omit_cursor(self):
-        group_record = {'panel_id': 'group-panel', 'scope': 'group'}
-        self.responses = [{'records': [group_record], 'is_end': True},
-                          {'records': [], 'is_end': True}]
-        self.assertEqual(await self.client.list_panels('group'), [group_record])
-        self.assertEqual(await self.client.list_panels('c2c'), [])
-        self.assertEqual([query['scope'] for query in self.queries], ['group', 'c2c'])
-
-    async def test_collects_all_pages_when_final_cursor_is_omitted(self):
-        first = {'panel_id': 'first-panel', 'scope': 'group'}
-        last = {'panel_id': 'last-panel', 'scope': 'group'}
-        self.responses = [{'records': [first], 'next_cursor': 'page-2', 'is_end': False},
-                          {'records': [last], 'is_end': True}]
-        self.assertEqual(await self.client.list_panels('group'), [first, last])
-        self.assertEqual([query['cursor'] for query in self.queries], ['', 'page-2'])
-
-    async def test_nonterminal_page_requires_cursor(self):
-        self.responses = [{'records': [], 'is_end': False}]
-        with self.assertRaises(PlatformError) as raised:
-            await self.client.list_panels('group')
-        self.assertEqual(raised.exception.http_code, 200)
-        self.assertEqual(raised.exception.trace_id, 'pagination-test-trace')
-
-    async def test_explicit_null_cursor_is_not_treated_as_omission(self):
-        self.responses = [{'records': [], 'is_end': True, 'next_cursor': None}]
-        with self.assertRaises(PlatformError) as raised:
-            await self.client.list_panels('group')
-        self.assertEqual(raised.exception.http_code, 200)
-        self.assertEqual(raised.exception.trace_id, 'pagination-test-trace')
-
-    async def test_repeated_cursor_stops_pagination(self):
-        self.responses = [{'records': [], 'next_cursor': 'loop', 'is_end': False},
-                          {'records': [], 'next_cursor': 'loop', 'is_end': False}]
-        with self.assertRaises(PlatformError) as raised:
-            await self.client.list_panels('group')
-        self.assertEqual(raised.exception.http_code, 200)
-        self.assertEqual(raised.exception.trace_id, 'pagination-test-trace')
-        self.assertEqual([query['cursor'] for query in self.queries], ['', 'loop'])
+    return pages
 
 
-if __name__ == '__main__':
-    unittest.main()
+def panel_queries(platform):
+    return [call.query for call in platform.calls_to('GET', '/v2/panels')]
+
+
+async def test_final_page_may_omit_cursor(network_factory, platform, panel_pages):
+    stack = await network_factory()
+    group_record = {'panel_id': 'group-panel', 'scope': 'group'}
+    panel_pages[:] = [{'records': [group_record], 'is_end': True}, {'records': [], 'is_end': True}]
+    assert await stack.call(stack.runtime.api_client.list_panels('group')) == [group_record]
+    assert await stack.call(stack.runtime.api_client.list_panels('c2c')) == []
+    assert [query['scope'] for query in panel_queries(platform)] == ['group', 'c2c']
+
+
+async def test_collects_all_pages_when_final_cursor_is_omitted(network_factory, platform, panel_pages):
+    stack = await network_factory()
+    first = {'panel_id': 'first-panel', 'scope': 'group'}
+    last = {'panel_id': 'last-panel', 'scope': 'group'}
+    panel_pages[:] = [{'records': [first], 'next_cursor': 'page-2', 'is_end': False}, {'records': [last], 'is_end': True}]
+    assert await stack.call(stack.runtime.api_client.list_panels('group')) == [first, last]
+    assert [query['cursor'] for query in panel_queries(platform)] == ['', 'page-2']
+
+
+@pytest.mark.parametrize('pages', [
+    pytest.param([{'records': [], 'is_end': False}], id='nonterminal-page-without-cursor'),
+    pytest.param([{'records': [], 'is_end': True, 'next_cursor': None}], id='explicit-null-cursor'),
+    pytest.param([{'records': [], 'next_cursor': 'loop', 'is_end': False}] * 2, id='repeated-cursor'),
+])
+async def test_invalid_pagination_is_a_platform_error_with_trace(network_factory, panel_pages, pages):
+    stack = await network_factory()
+    panel_pages[:] = pages
+    with pytest.raises(PlatformError) as raised:
+        await stack.call(stack.runtime.api_client.list_panels('group'))
+    assert (raised.value.http_code, raised.value.trace_id) == (200, TRACE_ID)
+    assert not panel_pages, 'pagination stopped before consuming every scripted page'

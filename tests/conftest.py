@@ -1,7 +1,7 @@
-"""Shared fixtures: a fake QQ platform and a bot running against it.
+"""Shared fixtures: a fake QQ platform, a bot running against it, or its network layer alone.
 
-Teardown of ``bot_factory`` runs Bot.assert_clean, so every bot test also checks for leaked
-credentials, media-store residue and surviving threads.
+Teardown of ``bot_factory`` and ``network_factory`` runs the harness invariants, so every test
+also checks for leaked credentials and surviving threads (and, for bots, media-store residue).
 """
 from typing import Any, Mapping
 
@@ -9,6 +9,7 @@ import pytest
 
 from harness import Bot, FakeQQPlatform, start_bot
 from harness.bot import PluginSource
+from harness.network import NetworkStack
 
 
 @pytest.fixture
@@ -42,6 +43,18 @@ async def bot_factory(platform, tmp_path, monkeypatch):
 
 
 @pytest.fixture
-async def bot(bot_factory) -> Bot:
-    """A bot with only the built-in plugins."""
-    return await bot_factory()
+async def network_factory(platform, tmp_path, monkeypatch):
+    """Start the network layer alone, with ApiClient open: ``await network_factory(config={...})``."""
+    monkeypatch.chdir(tmp_path)
+    stacks: list[NetworkStack] = []
+
+    async def start(*, config: Mapping[str, Any] | None = None) -> NetworkStack:
+        stack = NetworkStack(platform, config or {})
+        stacks.append(stack)
+        await stack.start()
+        return stack
+
+    yield start
+    for stack in stacks:
+        await stack.close()
+        stack.assert_clean()

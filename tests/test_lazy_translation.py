@@ -1,19 +1,20 @@
 """Consumer behavior for deferred QQ Markdown and translated panel help."""
+import asyncio
 import logging
 import importlib.util
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 import sys
 from typing_extensions import Self
 
+import pytest
+
 from mcdreforged.utils import translation_utils
 from ruamel.yaml import YAML
 
 from botqraft.message.qtext.text import QText, QMarkdown, escape_markdown
-from botqraft.panel.panel_synchronizer import PanelState, PanelSynchronizer
-from botqraft.plugin.plugin_registry import HelpMessage
+from botqraft.panel.panel_synchronizer import PanelState
 from botqraft.translation.translation_manager import TranslationManager
 
 
@@ -54,27 +55,6 @@ class LazyTranslationTests(unittest.TestCase):
         translation_utils.update_storage(self.manager.translations, 'en_us', {'test': {'named': '{markdown}'}})
         self.assertEqual(self.manager.tr('test.named', markdown='ordinary value'), 'ordinary value')
 
-    def test_panel_resolves_configured_language_and_reports_missing_help(self: Self) -> None:
-        help_text = self.manager.rtr('test.panel')
-        record = HelpMessage(None, '/example', help_text)
-        self.runtime.plugin_manager = SimpleNamespace(registry_storage=SimpleNamespace(panel_help_messages=[record], translations={}))
-        self.runtime.get_language = lambda: 'zh_cn'
-        translation_utils.update_storage(self.manager.translations, 'en_us', {'test': {'panel': 'English panel'}})
-        translation_utils.update_storage(self.manager.translations, 'zh_cn', {'test': {'panel': '\u4e2d\u6587\u9762\u677f'}})
-        with TemporaryDirectory(prefix='botqraft-lazy-panel-') as directory:
-            panels = PanelSynchronizer(self.runtime, Path(directory) / 'panels.json')
-            panels._capture()
-            self.assertEqual(panels._desired['group'], (('/example', '\u4e2d\u6587\u9762\u677f', False),))
-            self.assertEqual(panels.get_status('group').state, PanelState.PENDING)
-            self.runtime.plugin_manager.registry_storage.panel_help_messages = [
-                HelpMessage(None, '/example', self.manager.rtr('test.missing')),
-            ]
-            panels._capture()
-            self.assertEqual(panels.get_status('group').state, PanelState.FAILED)
-            self.assertIn('test.missing', panels.get_status('group').reason)
-            self.assertIsInstance(panels._invalid['group'], KeyError)
-            self.assertEqual(panels._desired['group'], ())
-
 
 class JrrpDeferredTemplateTests(unittest.TestCase):
     def test_language_resources_resolve_nested_fortune_and_submission(self: Self) -> None:
@@ -109,5 +89,40 @@ class JrrpDeferredTemplateTests(unittest.TestCase):
         self.assertIn('author \\*', chinese)
 
 
-if __name__ == '__main__':
-    unittest.main()
+PANEL_HELP = '''
+PLUGIN_METADATA = {{'id': 'panel_help', 'version': '1.0.0'}}
+def on_load(server, prev_module):
+    server.register_translation('en_us', {{'panel_help': {{'panel': 'English panel'}}}})
+    server.register_translation('zh_cn', {{'panel_help': {{'panel': '\u4e2d\u6587\u9762\u677f'}}}})
+    server.register_help_message('/example', server.rtr('panel_help.{key}'))
+'''
+
+
+async def test_panel_help_resolves_configured_language(bot_factory, platform):
+    bot = await bot_factory(plugins={'panel_help': PANEL_HELP.format(key='panel')}, config={'language': 'zh_cn'})
+    items = {item['name']: item['desc'] for item in platform.panel_items('group')}
+    assert items['/example'] == '\u4e2d\u6587\u9762\u677f'
+    assert bot.runtime.panel_synchronizer.get_status('group').state == PanelState.ACTIVE
+
+
+async def test_missing_panel_translation_at_startup_refuses_to_start(bot_factory):
+    with pytest.raises(ValueError, match='panel_help.missing'):
+        await bot_factory(plugins={'panel_help': PANEL_HELP.format(key='missing')}, config={'language': 'zh_cn'})
+
+
+async def test_missing_panel_translation_after_reload_fails_and_keeps_the_live_panel(bot_factory, platform):
+    bot = await bot_factory(plugins={'panel_help': PANEL_HELP.format(key='panel')}, config={'language': 'zh_cn'})
+    live = platform.panel_items('group')
+    path = Path('plugins/panel_help.py')
+    path.write_text(PANEL_HELP.format(key='missing'), encoding='utf8')
+    await asyncio.to_thread(lambda: bot.runtime.plugin_manager.load_all_plugins().result(timeout=5))
+    synchronizer = bot.runtime.panel_synchronizer
+    for _ in range(200):
+        if synchronizer.get_status('group').state == PanelState.FAILED:
+            break
+        await asyncio.sleep(0.025)
+    status = synchronizer.get_status('group')
+    assert status.state == PanelState.FAILED
+    assert 'panel_help.missing' in status.reason
+    assert platform.panel_items('group') == live
+

@@ -1,9 +1,7 @@
 """A complete Runtime wired to FakeQQPlatform, plus the checks every test gets on teardown."""
 import asyncio
-import logging
 import shutil
 import threading
-import time
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -14,6 +12,7 @@ from botqraft.runtime import Runtime
 from botqraft.runtime_args import RuntimeArgs
 from botqraft.state import RuntimeState
 
+from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, capture_raw
 from .fake_platform import FakeQQPlatform
 
 APPID = 'fake-appid'
@@ -23,26 +22,17 @@ SECRET = 'fake-app-secret-private'
 PluginSource = Path | str
 
 
-class _Capture(logging.Handler):
-    # Sees records after the logger's own secret filter, i.e. exactly what any log output would contain.
-    def __init__(self) -> None:
-        super().__init__(logging.NOTSET)
-        self.lines: list[str] = []
-        self._formatter = logging.Formatter('%(levelname)s %(message)s')
-
-    def emit(self, record: logging.LogRecord) -> None:
-        self.lines.append(self._formatter.format(record))
-
-
 class Bot:
     """A started Runtime. Plugins live in ./plugins of the test's working directory."""
 
-    def __init__(self, runtime: Runtime, platform: FakeQQPlatform, capture: _Capture, threads: set[threading.Thread]) -> None:
+    def __init__(self, runtime: Runtime, platform: FakeQQPlatform, capture: LogCapture, raw: LogCapture,
+                 threads: set[threading.Thread]) -> None:
         self.runtime = runtime
         self.platform = platform
         # Set when a test intentionally leaves images in the media store.
         self.keep_media = False
         self._capture = capture
+        self._raw = raw
         self._threads_before = threads
         self._stopped = False
         self._app_secret = runtime.get_config().secret
@@ -66,25 +56,15 @@ class Bot:
                 await asyncio.to_thread(self.runtime.stop, interrupted=True)
         finally:
             self.runtime.logger.removeHandler(self._capture)
+            self.runtime.logger.removeHandler(self._raw)
             self.runtime.logger.unset_file()
 
     def assert_clean(self) -> None:
         """Invariants every bot must hold after stopping, whatever the test did."""
-        leaked = [secret for secret in (self._app_secret, *self.platform.secrets)
-                  if any(secret in line for line in self._capture.lines)]
-        assert not leaked, 'credentials reached the log: {}'.format(leaked)
-        assert not any('QQBot ' in line for line in self._capture.lines), 'an Authorization header reached the log'
+        assert_no_leaks(self._raw.lines, (self._app_secret, *self.platform.secrets))
         if not self.keep_media:
             assert not self.platform.media_images, 'media store images left behind: {}'.format(sorted(self.platform.media_images))
-        deadline = time.monotonic() + 5
-        while True:
-            # Threads named asyncio_* belong to the test loop's default executor, not to the Runtime.
-            alive = [thread.name for thread in threading.enumerate()
-                     if thread not in self._threads_before and not thread.name.startswith('asyncio_')]
-            if not alive or time.monotonic() >= deadline:
-                break
-            time.sleep(0.05)
-        assert not alive, 'threads still running after stop: {}'.format(alive)
+        assert_no_new_threads(self._threads_before)
 
 
 def _write_plugins(plugins: Mapping[str, PluginSource]) -> None:
@@ -128,12 +108,12 @@ async def start_bot(platform: FakeQQPlatform, *, plugins: Mapping[str, PluginSou
     _write_plugins(plugins)
     _write_config(config)
     runtime = Runtime(args)
-    capture = _Capture()
+    raw = capture_raw(runtime.logger)
+    capture = LogCapture()
     runtime.logger.addHandler(capture)
     runtime.initialize_local()
-    # The only seam into ApiClient's host; every HTTP call, including token refresh, uses it.
-    runtime.api_client._base_url = platform.base_url
-    bot = Bot(runtime, platform, capture, threads)
+    platform.attach(runtime.api_client)
+    bot = Bot(runtime, platform, capture, raw, threads)
     # Cancelling a to_thread await leaves the worker running, so keep the task and let it finish before stopping.
     startup = asyncio.ensure_future(asyncio.to_thread(runtime.start))
     try:

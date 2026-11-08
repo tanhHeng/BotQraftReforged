@@ -55,11 +55,20 @@ class _Route:
     handler: Handler
 
 
+# Runs after Identify in place of READY + heartbeats; use send_ready/serve_heartbeats to compose it.
+GatewayScript = Callable[[web.WebSocketResponse], Awaitable[None]]
+
+
 @dataclass
 class _Gateway:
     connected: asyncio.Event = field(default_factory=asyncio.Event)
+    identified: asyncio.Event = field(default_factory=asyncio.Event)
+    disconnected: asyncio.Event = field(default_factory=asyncio.Event)
+    # Newest accepted connection; ``ws`` is the one that has received READY.
+    current: web.WebSocketResponse | None = None
     ws: web.WebSocketResponse | None = None
     identify: dict[str, Any] | None = None
+    query: dict[str, str] | None = None
 
 
 class FakeQQPlatform:
@@ -80,6 +89,7 @@ class FakeQQPlatform:
         self._routes: list[_Route] = []
         self._overrides: list[_Route] = []
         self._gateway = _Gateway()
+        self.gateway_script: GatewayScript | None = None
         self._sequence = itertools.count(2)
         self._ids = itertools.count(1)
         self._runner: web.AppRunner | None = None
@@ -192,8 +202,18 @@ class FakeQQPlatform:
         self.tokens.append(token)
         return {'access_token': token, 'expires_in': 7200}
 
+    @property
+    def gateway_url(self) -> str:
+        """The websocket URL that GET /gateway reports."""
+        return self.base_url.replace('http://', 'ws://') + '/ws?ticket=' + self.GATEWAY_TICKET
+
     async def _discovery(self, call: Call) -> dict[str, Any]:
-        return {'url': self.base_url.replace('http://', 'ws://') + '/ws?ticket=' + self.GATEWAY_TICKET}
+        return {'url': self.gateway_url}
+
+    def attach(self, api_client: Any) -> None:
+        """Point a botqraft ApiClient at this platform; every HTTP call, including token refresh, uses this host."""
+        # The client has no public host setting; this is the harness's single private seam.
+        api_client._base_url = self.base_url
 
     async def _message(self, call: Call) -> dict[str, Any]:
         scene = 'group' if call.match['kind'] == 'groups' else 'c2c'
@@ -261,20 +281,56 @@ class FakeQQPlatform:
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse()
         await ws.prepare(request)
-        await ws.send_json({'op': 10, 'd': {'heartbeat_interval': 30000}})
-        self._gateway.identify = await ws.receive_json()
+        gateway = self._gateway
+        # Lifecycle signals describe the newest connection; a reconnect starts them over.
+        gateway.current, gateway.ws, gateway.identify = ws, None, None
+        gateway.query = dict(request.query)
+        for signal in (gateway.connected, gateway.identified, gateway.disconnected):
+            signal.clear()
+        try:
+            await ws.send_json({'op': 10, 'd': {'heartbeat_interval': 30000}})
+            identify = await ws.receive_json()
+            if gateway.current is ws:
+                gateway.identify = identify
+                gateway.identified.set()
+            if self.gateway_script is not None:
+                await self.gateway_script(ws)
+            else:
+                await self.send_ready(ws)
+                await self.serve_heartbeats(ws)
+        finally:
+            # A superseded handler finishing late must not mark the newer connection as gone.
+            if gateway.current is ws:
+                gateway.disconnected.set()
+        return ws
+
+    async def send_ready(self, ws: web.WebSocketResponse) -> None:
+        """Send READY on ``ws`` and, if it is the newest connection, make it the one push() uses."""
         await ws.send_json({'op': 0, 't': 'READY', 's': 1,
                             'd': {'version': 1, 'session_id': self.SESSION_ID, 'user': {'id': 'fake-bot', 'bot': True}}})
-        self._gateway.ws = ws
-        self._gateway.connected.set()
+        if self._gateway.current is ws:
+            self._gateway.ws = ws
+            self._gateway.connected.set()
+
+    async def serve_heartbeats(self, ws: web.WebSocketResponse) -> None:
+        """Acknowledge heartbeats until the client disconnects."""
         async for message in ws:
             if message.type == WSMsgType.TEXT and json.loads(message.data).get('op') == 1:
                 await ws.send_json({'op': 11})
-        return ws
 
     @property
     def identify(self) -> dict[str, Any] | None:
         return self._gateway.identify
+
+    @property
+    def gateway_query(self) -> dict[str, str] | None:
+        return self._gateway.query
+
+    async def wait_identified(self, timeout: float = 5) -> None:
+        await asyncio.wait_for(self._gateway.identified.wait(), timeout)
+
+    async def wait_disconnected(self, timeout: float = 5) -> None:
+        await asyncio.wait_for(self._gateway.disconnected.wait(), timeout)
 
     async def wait_connected(self, timeout: float = 5) -> None:
         await asyncio.wait_for(self._gateway.connected.wait(), timeout)
