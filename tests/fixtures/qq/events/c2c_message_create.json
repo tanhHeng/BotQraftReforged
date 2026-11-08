@@ -1,0 +1,87 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/c2c_message_create.html",
+  "last_updated": "9/16/2026, 8:01:05 PM",
+  "event": "C2C_MESSAGE_CREATE",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "id": "ROBOT1.0_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "author": {
+          "id": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+          "user_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+          "union_openid": "",
+          "username": "",
+          "bot": false
+        },
+        "content": "你好，今天有什么推荐的活动吗？",
+        "message_type": 0,
+        "message_scene": {
+          "source": "default",
+          "ext": ["msg_idx=REFIDX_xxxxxxxxxxxxxxx=="]
+        },
+        "timestamp": "2026-07-21T10:00:00+08:00"
+      }
+    },
+    {
+      "label": "示例2",
+      "data": {
+        "id": "ROBOT1.0_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "author": {
+          "id": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+          "user_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+          "union_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+          "username": "",
+          "bot": false
+        },
+        "content": "[卡片消息] 小程序\n摘要: [每日打卡]快来完成今日学习打卡",
+        "message_type": 3,
+        "ark_data": {
+          "ark_type": "miniapp",
+          "ark_name": "小程序",
+          "prompt": "[每日打卡]快来完成今日学习打卡",
+          "fields": {
+            "title": "快来完成今日学习打卡",
+            "source": "学习助手",
+            "tag": "微信小程序",
+            "preview": "https://pubminishare-30161.picsz.qpic.cn/preview_a1b2c3d4",
+            "source_logo": "https://miniapp.gtimg.cn/generated-icon/app_a1b2c3d4.png",
+            "tag_icon": "https://miniapp.gtimg.cn/public/miniwx.png"
+          }
+        },
+        "message_scene": {
+          "source": "default",
+          "ext": ["msg_idx=REFIDX_yyyyyyyyyyyyyyy=="]
+        },
+        "timestamp": "2026-07-21T10:01:00+08:00"
+      }
+    },
+    {
+      "label": "示例3",
+      "data": {
+        "id": "ROBOT1.0_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "author": {
+          "id": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+          "user_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+          "union_openid": "",
+          "username": "",
+          "bot": false
+        },
+        "content": "这个建议很有帮助，谢谢你！",
+        "message_type": 103,
+        "msg_elements": [
+          {
+            "msg_idx": "REFIDX_aaaaaaaaaaaaaaa==",
+            "message_type": 103,
+            "content": "每天坚持阅读半小时，一个月后你会发现自己的变化"
+          }
+        ],
+        "message_scene": {
+          "source": "default",
+          "ext": ["ref_msg_idx=REFIDX_aaaaaaaaaaaaaaa==", "msg_idx=REFIDX_zzzzzzzzzzzzzzz=="]
+        },
+        "timestamp": "2026-07-21T10:02:00+08:00"
+      }
+    }
+  ]
+}

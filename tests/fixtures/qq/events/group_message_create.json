@@ -1,0 +1,95 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_message_create.html",
+  "last_updated": "10/21/2026, 6:27:26 PM",
+  "event": "GROUP_MESSAGE_CREATE",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "id": "ROBOT1.0_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "author": {
+          "id": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+          "member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+          "member_role": "member",
+          "username": "小明",
+          "bot": false
+        },
+        "content": "大家早上好呀",
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "message_type": 0,
+        "timestamp": "2026-07-21T08:00:00+08:00",
+        "message_scene": {
+          "source": "default",
+          "ext": [
+            "msg_idx=REFIDX_xxxxxxxxxxxxxxx==",
+            "auth_token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        }
+      }
+    },
+    {
+      "label": "示例2",
+      "data": {
+        "id": "ROBOT1.0_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+        "author": {
+          "id": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+          "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+          "member_role": "owner",
+          "username": "小红",
+          "bot": false
+        },
+        "content": "分享一张今天的风景照",
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "message_type": 0,
+        "timestamp": "2026-07-21T09:30:00+08:00",
+        "attachments": [
+          {
+            "content_type": "image/jpeg",
+            "filename": "photo.jpg",
+            "url": "https://multimedia.nt.qq.com.cn/download?appid=xxx&fileid=xxx&rkey=xxx&spec=0",
+            "width": 1920,
+            "height": 1080,
+            "size": 256000
+          }
+        ],
+        "message_scene": {
+          "source": "default",
+          "ext": [
+            "msg_idx=REFIDX_yyyyyyyyyyyyyyy==",
+            "auth_token=yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          ]
+        }
+      }
+    },
+    {
+      "label": "示例3",
+      "data": {
+        "id": "ROBOT1.0_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "author": {
+          "id": "D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1",
+          "member_openid": "D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1",
+          "member_role": "admin",
+          "username": "小华",
+          "bot": false
+        },
+        "content": " ",
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "message_type": 103,
+        "timestamp": "2026-07-21T10:10:00+08:00",
+        "msg_elements": [
+          {
+            "content": "=== 消息 1 ===\n[消息内容] 今天的学习计划已完成\n\n=== 消息 2 ===\n[消息内容] 很棒！继续保持，明天继续加油\n\n=== 消息 3 ===\n[消息内容] 好的，一起进步！"
+          }
+        ],
+        "message_scene": {
+          "source": "default",
+          "ext": [
+            "msg_idx=REFIDX_zzzzzzzzzzzzzzz==",
+            "auth_token=zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            "ref_msg_idx=TMP_xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+          ]
+        }
+      }
+    }
+  ]
+}

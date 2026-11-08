@@ -1,0 +1,21 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/guild_create.html",
+  "last_updated": "7/21/2026, 3:25:45 AM",
+  "event": "GUILD_CREATE",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "id": "123456789012345678",
+        "name": "技术交流频道",
+        "icon": "https://thirdqq.qlogo.cn/0",
+        "owner_id": "123456789012345678",
+        "member_count": 100,
+        "max_members": 1000,
+        "description": "专注于技术分享与交流的频道",
+        "joined_at": "2026-01-01T00:00:00+08:00",
+        "op_user_id": "123456789012345678"
+      }
+    }
+  ]
+}

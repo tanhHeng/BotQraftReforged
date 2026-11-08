@@ -1,0 +1,67 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/interaction_create.html",
+  "last_updated": "7/23/2026, 4:23:02 PM",
+  "event": "INTERACTION_CREATE",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "application_id": "1904842048",
+        "chat_type": 2,
+        "data": {
+          "resolved": {
+            "button_data": "confirm:once",
+            "button_id": "allow-once"
+          },
+          "type": 11
+        },
+        "id": "1b13d569-4610-4ab9-bc51-feecc5def6d4",
+        "scene": "c2c",
+        "timestamp": "2026-07-20T21:53:54+08:00",
+        "type": 11,
+        "user_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "version": 1
+      }
+    },
+    {
+      "label": "示例2",
+      "data": {
+        "application_id": "101984245",
+        "chat_type": 1,
+        "data": {
+          "resolved": {
+            "button_data": "eyJjb21tYW5kIjogInNhbXBsZSJ9"
+          },
+          "type": 11
+        },
+        "group_member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "id": "06915133-7aef-46ed-94f7-c50939e285ae",
+        "scene": "group",
+        "timestamp": "2026-07-20T21:53:54+08:00",
+        "type": 11,
+        "version": 1
+      }
+    },
+    {
+      "label": "示例3",
+      "data": {
+        "application_id": "102057050",
+        "data": {
+          "resolved": {
+            "authorize_data": {
+              "opt_scene": "setting",
+              "scope": "c2c_push"
+            }
+          }
+        },
+        "id": "c30c003e-9454-4450-8e5e-665267c088c4",
+        "scene": "c2c",
+        "timestamp": "2026-07-20T21:54:38+08:00",
+        "type": 18,
+        "user_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "version": 1
+      }
+    }
+  ]
+}

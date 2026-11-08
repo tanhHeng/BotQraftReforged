@@ -1,0 +1,16 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_remove.html",
+  "last_updated": "8/11/2026, 12:53:33 PM",
+  "event": "GROUP_MEMBER_REMOVE",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "timestamp": 1784276759,
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+        "user_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6"
+      }
+    }
+  ]
+}

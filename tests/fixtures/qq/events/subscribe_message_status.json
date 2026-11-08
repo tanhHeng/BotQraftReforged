@@ -1,0 +1,31 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/subscribe_message_status.html",
+  "last_updated": "7/21/2026, 4:27:59 PM",
+  "event": "SUBSCRIBE_MESSAGE_STATUS",
+  "examples": [
+    {
+      "label": "订阅消息授权状态变更",
+      "data": {
+        "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "result": [
+          {
+            "template_id": 10001,
+            "custom_template_id": "tpl_abc123",
+            "op": 1,
+            "subscribe_id": "sub_def456",
+            "subscribe_ts": 1784276820,
+            "update_ts": 1784276820
+          },
+          {
+            "template_id": 10002,
+            "custom_template_id": "tpl_xyz789",
+            "op": 2,
+            "subscribe_id": "sub_ghi012",
+            "subscribe_ts": 1784276815,
+            "update_ts": 1784276820
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/c2c_msg_receive.html",
+  "last_updated": "7/21/2026, 4:27:59 PM",
+  "event": "C2C_MSG_RECEIVE",
+  "examples": [
+    {
+      "label": "C2C消息接收开启",
+      "data": {
+        "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "timestamp": 1784570617
+      }
+    }
+  ]
+}

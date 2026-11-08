@@ -279,11 +279,12 @@ class FakeQQPlatform:
     async def wait_connected(self, timeout: float = 5) -> None:
         await asyncio.wait_for(self._gateway.connected.wait(), timeout)
 
-    async def push(self, event_type: str, data: dict[str, Any]) -> None:
-        """Dispatch one op-0 event to the connected bot."""
+    async def push(self, event_type: str, data: dict[str, Any]) -> str:
+        """Dispatch one op-0 event to the connected bot and return its envelope ID."""
         await self.wait_connected()
-        await self._gateway.ws.send_json({'op': 0, 't': event_type, 's': next(self._sequence),
-                                          'id': self._next_id('event'), 'd': data})
+        event_id = self._next_id('event')
+        await self._gateway.ws.send_json({'op': 0, 't': event_type, 's': next(self._sequence), 'id': event_id, 'd': data})
+        return event_id
 
     async def push_group_at(self, content: str, *, msg_id: str, user_id: str = USER_ID, **extra: Any) -> None:
         await self.push('GROUP_AT_MESSAGE_CREATE', group_message(content, msg_id=msg_id, user_id=user_id, **extra))

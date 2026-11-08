@@ -1,0 +1,15 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_add.html",
+  "last_updated": "10/9/2026, 6:37:20 PM",
+  "event": "GROUP_MEMBER_ADD",
+  "examples": [
+    {
+      "label": "示例1",
+      "data": {
+        "timestamp": 1784276757,
+        "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+        "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6"
+      }
+    }
+  ]
+}

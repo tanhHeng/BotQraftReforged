@@ -1,0 +1,15 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_msg_receive.html",
+  "last_updated": "7/21/2026, 4:27:59 PM",
+  "event": "GROUP_MSG_RECEIVE",
+  "examples": [
+    {
+      "label": "群消息接收开启",
+      "data": {
+        "timestamp": 1784276800,
+        "group_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "op_member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4"
+      }
+    }
+  ]
+}

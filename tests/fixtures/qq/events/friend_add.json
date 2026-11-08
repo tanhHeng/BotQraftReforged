@@ -1,0 +1,31 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/friend_add.html",
+  "last_updated": "8/13/2026, 12:37:16 PM",
+  "event": "FRIEND_ADD",
+  "examples": [
+    {
+      "label": "用户添加好友（网络搜索场景）",
+      "data": {
+        "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "timestamp": 1784570523,
+        "scene": 1001,
+        "scene_param": "",
+        "author": {
+          "union_openid": "DB85A74E07BA08B5B44CD9ED332FCBD2"
+        }
+      }
+    },
+    {
+      "label": "用户添加好友（开发者分享链接）",
+      "data": {
+        "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "timestamp": 1784570600,
+        "scene": 2003,
+        "scene_param": "callback_abc123",
+        "author": {
+          "union_openid": "DB85A74E07BA08B5B44CD9ED332FCBD2"
+        }
+      }
+    }
+  ]
+}

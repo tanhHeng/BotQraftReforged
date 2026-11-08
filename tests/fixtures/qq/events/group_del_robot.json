@@ -1,0 +1,15 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_del_robot.html",
+  "last_updated": "7/21/2026, 3:25:45 AM",
+  "event": "GROUP_DEL_ROBOT",
+  "examples": [
+    {
+      "label": "机器人退出群聊",
+      "data": {
+        "group_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "op_member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "timestamp": 1784570535
+      }
+    }
+  ]
+}

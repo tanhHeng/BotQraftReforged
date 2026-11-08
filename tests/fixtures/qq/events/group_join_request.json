@@ -1,0 +1,52 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_join_request.html",
+  "last_updated": "9/3/2026, 5:58:35 PM",
+  "event": "GROUP_JOIN_REQUEST",
+  "examples": [
+    {
+      "label": "用户申请入群申请",
+      "data": {
+        "group_openid": "30584554AA2BF4E72BD3B8F27A70339D",
+        "join_request_id": "AVKiFWpdy0-q0rfCkpQFbWB9GvX7QPIe9hlsbVeO6TiurrZw1DHP0sXGnbUR4Xm79tKNpfl4zZynxeibVwwUD6h96RqiFB-4V6p5FKGXfqInOuQQSf5WwXr8lyIsn6yeaMwEI1KSuTTMBMNe6WN8bDtKg2REXTcF",
+        "member_openid": "FE003FAF76C4817251FDC128A16753BB",
+        "username": "痞孓小光光╮hw灰",
+        "apply_at": "2026-08-05T16:21:40+08:00",
+        "apply_source": "self_apply",
+        "verify_info": {
+          "method": "verify_message",
+          "verify_message": "就快乐了"
+        }
+      }
+    },
+    {
+      "label": "其他用户邀请用户入群",
+      "data": {
+        "group_openid": "30584554AA2BF4E72BD3B8F27A70339D",
+        "join_request_id": "AZj4L11PQ3oFrs2xf0wyfPmJ-3ONzbTr9MZRnXCSfoGce4KkWIgaTDwtkLXJVBaPx61VW9dzQz041oPt8o-JbBSyIerWVziQp1LaxYQCoyEx8rhffLwfBp5OW1-WL5C5HNji3M9lwDfZO4h_zNT4r0lywGojY4CX",
+        "member_openid": "DE538D0B23260BFEC30EA4A17C3A71B1",
+        "username": "吓唬",
+        "apply_at": "2026-08-05T16:36:32+08:00",
+        "apply_source": "invited",
+        "invited_by": "FE003FAF76C4817251FDC128A16753BB"
+      }
+    },
+    {
+      "label": "用户入群申请自动申请通过",
+      "data": {
+        "group_openid": "30584554AA2BF4E72BD3B8F27A70339D",
+        "join_request_id": "AZ22mGUrkPeeNy6Fzz_raGskCnpnbdy7pIq6pME7XUgS72LOXTH4TxgzGlv3FmAGmNQAelRYYhBZYKgJUEoSgu21rSJVSdKOznbSu6FdXqXvZ10SkpI5fyE_876Va8KSbuLFbWdKa8Rh9nc_hzvZYKZT0_X1W0o4",
+        "member_openid": "FE003FAF76C4817251FDC128A16753BB",
+        "username": "痞孓小光光╮hw灰",
+        "apply_at": "2026-08-05T17:32:52+08:00",
+        "apply_source": "self_apply",
+        "verify_info": {
+          "method": "verify_message",
+          "verify_message": "健健康康"
+        },
+        "auto_approved": {
+          "strategy_id": "st_7c0b77d442"
+        }
+      }
+    }
+  ]
+}

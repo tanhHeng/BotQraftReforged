@@ -1,0 +1,14 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/friend_del.html",
+  "last_updated": "7/21/2026, 4:27:59 PM",
+  "event": "FRIEND_DEL",
+  "examples": [
+    {
+      "label": "用户删除好友",
+      "data": {
+        "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "timestamp": 1784570524
+      }
+    }
+  ]
+}
