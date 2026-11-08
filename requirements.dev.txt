@@ -1,3 +1,5 @@
 -r requirements.txt
 -r requirements.docs.txt
 build>=1.2,<2
+pytest>=9,<10
+pytest-asyncio>=1.4,<2

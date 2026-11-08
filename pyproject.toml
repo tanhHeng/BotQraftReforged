@@ -32,3 +32,8 @@ namespaces = false
 
 [tool.setuptools.package-data]
 botqraft = ["py.typed", "resources/*.yml", "resources/lang/*.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

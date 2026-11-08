@@ -24,7 +24,6 @@ Thumbs.db
 /logs/
 /plugins/
 /test/
-/tests/
 
 # Local design references and protocol snapshots
 /reference/
