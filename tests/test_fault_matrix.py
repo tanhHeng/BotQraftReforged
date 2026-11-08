@@ -21,7 +21,7 @@ import io
 import queue
 from PIL import Image
 from botqraft.api.command import SimpleCommandBuilder
-from botqraft.api.qtext import QImage, QMarkdown
+from botqraft.api.qtext import QImage, QKeyboardActionCallback, QKeyboardButton, QKeyboardCustom, QKeyboardRenderData, QMarkdown
 PLUGIN_METADATA = {'id': 'send_probe', 'version': '1.0.0'}
 futures = queue.Queue()
 def png():
@@ -31,6 +31,9 @@ def png():
 MESSAGES = {
     'text': lambda: 'hello',
     'markdown': lambda: QMarkdown('**hello**'),
+    # No permission on purpose: the platform rules reject buttons without one.
+    'keyboard': lambda: QMarkdown('**pick**').set_keyboard(QKeyboardCustom([[QKeyboardButton(
+        render_data=QKeyboardRenderData(label='go'), action=QKeyboardActionCallback(data='go'))]])),
     'image': png,
     'markdown-image': lambda: QMarkdown('{}').format(png()),
 }
@@ -50,7 +53,7 @@ def on_load(server, prev_module):
     builder.register(server)
 '''
 
-SENDS = [(mode, kind) for mode in ('reply', 'send') for kind in ('text', 'markdown', 'image', 'markdown-image')]
+SENDS = [(mode, kind) for mode in ('reply', 'send') for kind in ('text', 'markdown', 'keyboard', 'image', 'markdown-image')]
 MESSAGE_ROUTE = r'/v2/(groups|users)/[^/]+/messages'
 
 # Fault on the final message POST -> the documented outcome class.

@@ -118,6 +118,31 @@ class SendRules:
                     raise Rejection(40035009, 'media-store image was deleted')
                 if reference not in media_urls:
                     raise Rejection(40035010, 'media-store reference does not belong to this bot')
+        if isinstance(body.get('keyboard'), dict):
+            self._check_keyboard(body['keyboard'])
+
+    @staticmethod
+    def _check_keyboard(keyboard: dict) -> None:
+        # 消息按钮 (msg-btn.md): at most 5 rows of 5 buttons, and action.type plus action.permission.type
+        # are required. QQ accepts a button without permission but refuses every click on it, so the
+        # send is rejected here to surface the bug where it is made. The table also marks visited_label,
+        # style, data and unsupport_tips required, but the real platform sends and renders buttons without
+        # them, so they are not enforced.
+        content = keyboard.get('content')
+        if content is None:
+            return
+        rows = content.get('rows', []) if isinstance(content, dict) else None
+        if not isinstance(rows, list) or len(rows) > 5 or any(
+                not isinstance(row, dict) or len(row.get('buttons', [])) > 5 for row in rows):
+            raise Rejection(40034029, 'keyboard exceeds 5 rows or 5 buttons per row')
+        for row in rows:
+            for button in row.get('buttons', []):
+                action = button.get('action') if isinstance(button, dict) else None
+                permission = action.get('permission') if isinstance(action, dict) else None
+                if not isinstance(action, dict) or not isinstance(action.get('type'), int):
+                    raise Rejection(None, 'button action.type is required')
+                if not isinstance(permission, dict) or not isinstance(permission.get('type'), int):
+                    raise Rejection(None, 'button action.permission.type is required; QQ refuses clicks without it')
 
     def _check_passive(self, scene: str, conversation: str, body: dict) -> None:
         msg_id, event_id = body.get('msg_id'), body.get('event_id')
