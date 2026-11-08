@@ -1,0 +1,176 @@
+"""Official docs export boundaries; no live network required."""
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from botqraft.official_docs.converter import extract_page, render_page
+from botqraft.official_docs.exporter import ExportResult, _prune_withdrawn
+from botqraft.official_docs.history import add_ignore_entry, check_history_target, commit_history, unignored_parent_repository
+from botqraft.official_docs.discovery import bundle_routes
+from botqraft.official_docs.fetch import AssetStore, FetchError, HttpClient
+from botqraft.official_docs.scope import DocumentScope
+
+
+class OfflineClient(HttpClient):
+    """Fails every request locally, standing in for an unreachable image host."""
+    def __init__(self):
+        super().__init__(0, 0)
+
+    def get(self, url):
+        raise FetchError('offline: ' + url)
+
+
+class OfficialDocsTests(unittest.TestCase):
+    def setUp(self):
+        self.scope = DocumentScope()
+
+    def render(self, body):
+        markup = '<main class="page"><div class="theme-default-content">' + body + '</div></main>'
+        page = extract_page(markup, self.scope.base_url)
+        with tempfile.TemporaryDirectory() as directory:
+            errors = []
+            available = {self.scope.base_url, self.scope.base_url + 'deep/page.html'}
+            output = render_page(page, self.scope, available, AssetStore(Path(directory), HttpClient(30, 0)), errors)
+            self.assertEqual(errors, [])
+            return output
+
+    def test_autogen_routes_map_to_api_reference_directory(self):
+        self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'autogen/')), 'api-reference/index.md')
+        self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'autogen/api/users_me.get.html')), 'api-reference/api/users_me.get.md')
+
+    def test_hidden_routes_and_index_aliases(self):
+        script = 'const site={base:"/wiki/",pages:[{path:"/develop/api-v2/hidden/page.html"},{path:"/develop/api-v2/index.html"},{path:"/business/"}]}'
+        self.assertEqual(bundle_routes(script, self.scope), {self.scope.base_url, self.scope.base_url + 'hidden/page.html'})
+
+    def test_scope_rejects_other_directories_and_traversal(self):
+        for href in ['https://example.com/wiki/develop/api-v2/page.html', '../api-v20/page.html', '%2e%2e/page.html', 'image.png']:
+            self.assertIsNone(self.scope.canonical(href), href)
+        self.assertEqual(self.scope.canonical('deep/index.html#section'), self.scope.base_url + 'deep/')
+        self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'deep/')), 'deep/index.md')
+
+    def test_windows_reserved_and_forbidden_names_are_encoded(self):
+        self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'con.html')), '%63on.md')
+        self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'a%3Fb.html')), 'a%3Fb.md')
+
+    def test_links_and_original_heading_ids(self):
+        output = self.render('<h1 id="_1-标题"><a class="header-anchor">#</a>标题</h1><a href="deep/page.html#参数">详情</a><a href="missing.html">未导出</a>')
+        self.assertTrue(output.startswith('> Source: <{}>\n'.format(self.scope.base_url)))
+        self.assertIn('<a id="_1-标题"></a>', output)
+        self.assertIn('# 标题', output)
+        self.assertIn('[详情](deep/page.md#%E5%8F%82%E6%95%B0)', output)
+        self.assertIn('[未导出](https://bot.q.qq.com/wiki/develop/api-v2/missing.html)', output)
+        self.assertNotIn('header-anchor', output)
+
+    def test_code_keeps_indentation_and_embedded_fences(self):
+        output = self.render('<h1>Code</h1><div class="language-python"><pre><code>if True:\n    text = "```"\n\n    print(text)\n</code></pre></div>')
+        self.assertIn('````python\nif True:\n    text = "```"\n\n    print(text)\n````', output)
+
+    def test_tables_preserve_pipes_line_breaks_and_merged_cells(self):
+        output = self.render('<h1>Tables</h1><table><tr><th>参数</th></tr><tr><td><code>a|b</code><br>下一行</td></tr></table><table><tr><td rowspan="2">合并</td><td>第一行</td></tr><tr><td>第二行</td></tr></table>')
+        self.assertIn(r'`a\|b`<br>下一行', output)
+        self.assertIn('<table><tr><td rowspan="2">合并</td>', output)
+
+    def test_data_image_is_stored_by_content_hash(self):
+        output = self.render('<h1>Image</h1><img src="data:image/png;base64,iVBORw0KGgo=">')
+        self.assertRegex(output, r'!\[\]\(_assets/[0-9a-f]{64}\.png\)')
+
+    def test_prune_removes_withdrawn_pages_and_orphan_images_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            kept_url, failed_url, withdrawn_url = (self.scope.base_url + name for name in ('kept.html', 'failed.html', 'old/gone.html'))
+            used, orphan = 'a' * 64 + '.png', 'b' * 64 + '.png'
+            (root / '_assets').mkdir()
+            (root / '_assets' / used).write_bytes(b'1')
+            (root / '_assets' / orphan).write_bytes(b'2')
+            (root / '_assets' / 'logo.png').write_bytes(b'3')
+            (root / 'kept.md').write_text('> Source: <{}>\n\n![](_assets/{})\n'.format(kept_url, used), encoding='utf-8')
+            (root / 'failed.md').write_text('> Source: <{}>\n'.format(failed_url), encoding='utf-8')
+            (root / 'old').mkdir()
+            (root / 'old' / 'gone.md').write_text('> Source: <{}>\n'.format(withdrawn_url), encoding='utf-8')
+            (root / 'notes.md').write_text('# My notes\n', encoding='utf-8')
+            removed = _prune_withdrawn(root, self.scope, {self.scope.base_url, kept_url, failed_url})
+            self.assertEqual(sorted(removed), ['_assets/' + orphan, 'old/gone.md'])
+            self.assertFalse((root / 'old').exists())
+            for name in ('kept.md', 'failed.md', 'notes.md', '_assets/' + used, '_assets/logo.png'):
+                self.assertTrue((root / name).exists(), name)
+
+    def test_failed_image_reuses_copy_from_last_export(self):
+        markup = '<main class="page"><div class="theme-default-content"><h1>Image</h1><img src="https://invalid.example/a.png"></div></main>'
+        page = extract_page(markup, self.scope.base_url)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            saved = '_assets/' + 'c' * 64 + '.png'
+            (root / '_assets').mkdir()
+            (root / saved).write_bytes(b'png')
+            errors = []
+            output = render_page(page, self.scope, {self.scope.base_url}, AssetStore(root, OfflineClient(), {'https://invalid.example/a.png': saved}), errors)
+            self.assertIn('![]({})'.format(saved), output)
+            self.assertEqual(len(errors), 1)
+            output = render_page(page, self.scope, {self.scope.base_url}, AssetStore(root, OfflineClient()), [])
+            self.assertIn('![](https://invalid.example/a.png)', output)
+
+
+class DocsHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+
+    def tearDown(self):
+        self.directory.cleanup()
+
+    def git(self, *args, cwd):
+        return subprocess.run(['git', '-c', 'core.quotepath=false', *args], cwd=cwd, capture_output=True, text=True, encoding='utf-8', check=True).stdout
+
+    def commit(self, output, complete=True):
+        result = ExportResult(2, 2 if complete else 1, output, [] if complete else [{'url': 'x', 'error': 'boom'}])
+        return commit_history(output, result, 'https://bot.q.qq.com/wiki/develop/api-v2/')
+
+    def test_history_target_needs_ignore_now_or_a_root_gitignore_to_prompt(self):
+        self.git('init', '-q', cwd=self.root)
+        output = self.root / 'qq_docs'
+        for can_prompt in (False, True):
+            with self.assertRaisesRegex(RuntimeError, 'not ignored'):
+                check_history_target(output, can_ignore_later=can_prompt)
+        (self.root / '.gitignore').write_bytes(b'/build/\r\n*.pyc')
+        check_history_target(output, can_ignore_later=True)
+        with self.assertRaisesRegex(RuntimeError, 'not ignored'):
+            check_history_target(output, can_ignore_later=False)
+
+    def test_add_ignore_entry_keeps_line_endings_and_detects_nested_repository(self):
+        self.git('init', '-q', cwd=self.root)
+        output = self.root / 'docs' / 'qq_docs'
+        (self.root / '.gitignore').write_bytes(b'/build/\r\n*.pyc')
+        self.assertEqual(unignored_parent_repository(output).resolve(), self.root.resolve())
+        self.assertEqual(add_ignore_entry(unignored_parent_repository(output), output), '/docs/qq_docs/')
+        self.assertEqual((self.root / '.gitignore').read_bytes(), b'/build/\r\n*.pyc\r\n/docs/qq_docs/\r\n')
+        self.assertIsNone(unignored_parent_repository(output))
+        output.mkdir(parents=True)
+        self.git('init', '-q', cwd=output)
+        self.assertIsNone(unignored_parent_repository(output))
+        check_history_target(output, can_ignore_later=False)
+
+    def test_commits_only_page_or_image_changes(self):
+        output = self.root / 'docs'
+        (output / 'a').mkdir(parents=True)
+        (output / 'a' / '页面.md').write_text('one\n', encoding='utf-8')
+        (output / 'gone.md').write_text('old\n', encoding='utf-8')
+        (output / 'manifest.json').write_text('{}\n', encoding='utf-8')
+        self.assertIn('docs: snapshot official docs (2 pages)', self.commit(output))
+        self.assertEqual(self.git('config', 'core.autocrlf', cwd=output).strip(), 'false')
+        self.assertIsNone(self.commit(output))
+        (output / 'manifest.json').write_text('{"errors": 1}\n', encoding='utf-8')
+        self.assertIsNone(self.commit(output))
+        (output / 'a' / '页面.md').write_text('two\n', encoding='utf-8')
+        (output / 'gone.md').unlink()
+        (output / 'new.md').write_text('new\n', encoding='utf-8')
+        self.assertIn('docs: update official docs (+1 ~1 -1 pages)', self.commit(output, complete=False))
+        message = self.git('log', '-1', '--format=%an%n%B', cwd=output)
+        self.assertIn('BotQraft docs fetcher', message)
+        self.assertIn('Export incomplete', message)
+        self.assertIn('M a/页面.md', message)
+        self.assertEqual(self.git('status', '--porcelain', cwd=output), '')
+
+
+if __name__ == '__main__':
+    unittest.main()
