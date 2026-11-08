@@ -58,13 +58,15 @@ print('Markdown and keyboard payload verified')
 
 这些效果能否生效，还要看客户端版本和使用场景。发送接口自己的引用则通过 `refer_msg` 单独设置。
 
-`QKeyboardPermission()` 默认允许所有人（`ALL`）。想只让某些用户点击，就用 `QKeyboardPermissionType.SPECIFY`，并通过 `specify_user_ids` 传入一个非空的字符串列表。想只让管理员点击，就用 `ADMIN`。`ADMIN` 和 `ALL` 都不能带用户列表。权限类型创建后不能用 `set_type` 切换，需要换类型时，请新建一个对象。
+按钮动作不写 `permission` 时，默认所有人都能点。QQ 要求每个按钮都带权限类型，少了它，用户一点就会看到“无权限操作”，所以框架会替你补上 `QKeyboardPermission()`，也就是 `ALL`。`set_permission(None)` 同样会恢复这个默认值。
+
+想只让某些用户点击，就用 `QKeyboardPermissionType.SPECIFY`，并通过 `specify_user_ids` 传入一个非空的字符串列表。想只让管理员点击，就用 `ADMIN`。`ADMIN` 和 `ALL` 都不能带用户列表。权限类型创建后不能用 `set_type` 切换，需要换类型时，请新建一个对象。
 
 按钮权限只决定谁能在平台上和这个按钮交互。服务器端的执行权限会通过命令节点单独检查，参见[权限系统](permissions.md)。
 
 ## 设置键盘字段
 
-键盘对象的设置方法可以连着调用，例如 `render_data.set_label('Echo').set_style(1)`。可选字段传 `None` 就会被省略；`False` 和整数 `0` 则会保留在消息数据里。
+键盘对象的设置方法可以连着调用，例如 `render_data.set_label('Echo').set_style(1)`。可选字段传 `None` 就会被省略；`False` 和整数 `0` 则会保留在消息数据里。动作的 `permission` 是个例外，传 `None` 等于用默认的“所有人”。
 
 创建对象、调用设置方法和编码时，都会检查类型和字段约束。设置方法只在校验通过后才替换字段。类型错误抛出 `TypeError`；非法值、重复的按钮 ID 和超长字段抛出 `ValueError`。主要约束如下：
 

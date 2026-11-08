@@ -86,16 +86,23 @@ def test_appended_plain_text_cannot_become_markup(operand):
     assert '*x*' not in content
 
 
+# interactions.md: an action without permission lets everyone click; QQ refuses clicks without one.
+EVERYONE = {'type': 2}
+
 BUTTONS = {
     'None is omitted, False and 0 are kept': (
         QKeyboardButton(render_data=QKeyboardRenderData(label='a', style=0),
                         action=QKeyboardActionCommand(data='/a', enter=False, anchor=0)),
-        {'render_data': {'label': 'a', 'style': 0}, 'action': {'type': 2, 'data': '/a', 'enter': False, 'anchor': 0}}),
+        {'render_data': {'label': 'a', 'style': 0},
+         'action': {'type': 2, 'data': '/a', 'permission': EVERYONE, 'enter': False, 'anchor': 0}}),
     **{'style {}'.format(style): (QKeyboardButton(render_data=QKeyboardRenderData(label='a', style=style)),
                                   {'render_data': {'label': 'a', 'style': style}}) for style in (3, 4)},
-    'jump action type': (QKeyboardButton(action=QKeyboardActionJump(data=IMAGE_URL)), {'action': {'type': 0, 'data': IMAGE_URL}}),
-    'callback action type': (QKeyboardButton(action=QKeyboardActionCallback(data='cb')), {'action': {'type': 1, 'data': 'cb'}}),
-    'integer action code': (QKeyboardButton(action=QKeyboardAction(2, data='/a')), {'action': {'type': 2, 'data': '/a'}}),
+    'jump action type': (
+        QKeyboardButton(action=QKeyboardActionJump(data=IMAGE_URL)), {'action': {'type': 0, 'data': IMAGE_URL, 'permission': EVERYONE}}),
+    'callback action type': (
+        QKeyboardButton(action=QKeyboardActionCallback(data='cb')), {'action': {'type': 1, 'data': 'cb', 'permission': EVERYONE}}),
+    'integer action code': (
+        QKeyboardButton(action=QKeyboardAction(2, data='/a')), {'action': {'type': 2, 'data': '/a', 'permission': EVERYONE}}),
     'specified users permission': (
         QKeyboardButton(action=QKeyboardActionCommand(data='/a', permission=QKeyboardPermission(
             QKeyboardPermissionType.SPECIFY, specify_user_ids=['u1']))),
@@ -108,7 +115,12 @@ BUTTONS = {
         {'action': {'type': 2, 'data': '/a', 'permission': {'type': 1}}}),
     'confirmation modal': (
         QKeyboardButton(action=QKeyboardActionCommand(data='/a', modal=QKeyboardModal(content='Sure?', confirm_text='Yes', cancel_text='No'))),
-        {'action': {'type': 2, 'data': '/a', 'modal': {'content': 'Sure?', 'confirm_text': 'Yes', 'cancel_text': 'No'}}}),
+        {'action': {'type': 2, 'data': '/a', 'permission': EVERYONE,
+                    'modal': {'content': 'Sure?', 'confirm_text': 'Yes', 'cancel_text': 'No'}}}),
+    'set_permission(None) restores everyone': (
+        QKeyboardButton(action=QKeyboardActionCommand(
+            data='/a', permission=QKeyboardPermission(QKeyboardPermissionType.ADMIN)).set_permission(None)),
+        {'action': {'type': 2, 'data': '/a', 'permission': EVERYONE}}),
 }
 
 

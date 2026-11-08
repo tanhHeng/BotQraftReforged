@@ -285,7 +285,7 @@ class QKeyboardPermission(_KeyboardObject):
 
 
 class QKeyboardAction(_KeyboardObject):
-    """A validated action with optional fields; None is omitted, False and zero are kept."""
+    """A validated action; None omits optional fields except permission, which defaults to everyone."""
     _fields = ('type', 'permission', 'data', 'unsupport_tips', 'enter', 'reply', 'anchor', 'modal')
     _fixed_type = None
 
@@ -293,7 +293,7 @@ class QKeyboardAction(_KeyboardObject):
         """Create and validate a QKeyboardAction component.
         
         :param type: A legal enum value or integer code; booleans are not accepted as codes.
-        :param permission: Optional permission rule.
+        :param permission: Permission rule; None lets everyone click (QKeyboardPermissionType.ALL).
         :param data: Action data; required for callback and command actions.
         :param unsupport_tips: Optional text shown when the action is unsupported.
         :param enter: Optional enter flag; False is retained in the payload.
@@ -310,6 +310,9 @@ class QKeyboardAction(_KeyboardObject):
         state['type'] = _enum(state['type'], QKeyboardActionType, 'action type')
         if self._fixed_type is not None and state['type'] != self._fixed_type:
             raise ValueError('Action subclass type cannot be changed')
+        # QQ requires action.permission.type and refuses every click on a button without it.
+        if state['permission'] is None:
+            state['permission'] = QKeyboardPermission()
         _nested(state['permission'], QKeyboardPermission, 'permission')
         _nested(state['modal'], QKeyboardModal, 'modal')
         _optional(state['data'], str, 'data')
@@ -331,7 +334,7 @@ class QKeyboardAction(_KeyboardObject):
     def set_permission(self: Self, value: QKeyboardPermission | None) -> Self:
         """Validate and atomically replace the permission field.
         
-        :param value: Optional permission rule. Use None to omit an optional field.
+        :param value: Permission rule; None restores the default that lets everyone click.
         :return: This component for chained operations.
         """
         return self._set('permission', value)
