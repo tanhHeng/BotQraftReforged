@@ -12,7 +12,7 @@ from botqraft.runtime import Runtime
 from botqraft.runtime_args import RuntimeArgs
 from botqraft.state import RuntimeState
 
-from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, capture_raw
+from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, assert_no_violations, capture_raw
 from .fake_platform import FakeQQPlatform
 
 APPID = 'fake-appid'
@@ -62,6 +62,7 @@ class Bot:
     def assert_clean(self) -> None:
         """Invariants every bot must hold after stopping, whatever the test did."""
         assert_no_leaks(self._raw.lines, (self._app_secret, *self.platform.secrets))
+        assert_no_violations(self.platform.violations)
         if not self.keep_media:
             assert not self.platform.media_images, 'media store images left behind: {}'.format(sorted(self.platform.media_images))
         assert_no_new_threads(self._threads_before)

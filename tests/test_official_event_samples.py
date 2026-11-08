@@ -1,6 +1,6 @@
 """Every event example in the official docs reaches plugins intact.
 
-Fixtures come from tests/tools/extract_event_fixtures.py; a new official event needs only a
+Fixtures come from tests/tools/extract_fixtures.py; a new official event needs only a
 re-extraction, not a new test.
 """
 import asyncio
@@ -58,7 +58,7 @@ def _assert_model(event_type: str, data: dict, event: QQEvent) -> None:
 
 
 async def test_documented_examples_reach_generic_and_specific_listeners(bot_factory, platform, subtests):
-    assert SAMPLES, 'no fixtures; run tests/tools/extract_event_fixtures.py'
+    assert SAMPLES, 'no fixtures; run tests/tools/extract_fixtures.py'
     event_ids = sorted({event.lower() for event, _ in SAMPLES})
     bot = await bot_factory(plugins={'event_observer': OBSERVER.format(event_ids=event_ids)})
     observer = bot.runtime.plugin_manager.get_plugin_from_id('event_observer').entry_module_instance

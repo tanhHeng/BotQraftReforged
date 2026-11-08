@@ -38,6 +38,11 @@ def assert_no_leaks(lines: Iterable[str], secrets: Iterable[str]) -> None:
     assert not any(_RAW_AUTHORIZATION.search(line) for line in lines), 'an Authorization header reached the log'
 
 
+def assert_no_violations(violations: list[str]) -> None:
+    # Tests that provoke a violation on purpose consume it with platform.take_violations().
+    assert not violations, 'requests broke official platform rules: {}'.format(violations)
+
+
 def assert_no_new_threads(before: set[threading.Thread], timeout: float = 5) -> None:
     deadline = time.monotonic() + timeout
     while True:

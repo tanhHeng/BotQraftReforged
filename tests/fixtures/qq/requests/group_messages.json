@@ -1,0 +1,57 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html",
+  "last_updated": "10/28/2026, 12:08:50 PM",
+  "fields": {
+    "msg_type": {
+      "type": "integer",
+      "required": false
+    },
+    "content": {
+      "type": "string",
+      "required": false
+    },
+    "markdown": {
+      "type": "object",
+      "required": false
+    },
+    "keyboard": {
+      "type": "object",
+      "required": false
+    },
+    "msg_id": {
+      "type": "string",
+      "required": false
+    },
+    "event_id": {
+      "type": "string",
+      "required": false
+    },
+    "msg_seq": {
+      "type": "integer",
+      "required": false
+    },
+    "media": {
+      "type": "object",
+      "required": false
+    },
+    "message_reference": {
+      "type": "object",
+      "required": false
+    },
+    "card": {
+      "type": "object",
+      "required": false
+    }
+  },
+  "msg_types": [
+    0,
+    2,
+    7,
+    8
+  ],
+  "event_id_events": [
+    "GROUP_ADD_ROBOT",
+    "GROUP_MSG_RECEIVE",
+    "INTERACTION_CREATE"
+  ]
+}

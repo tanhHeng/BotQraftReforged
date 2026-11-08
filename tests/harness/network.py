@@ -17,7 +17,7 @@ from botqraft.network.network_loop import NetworkLoop
 from botqraft.runtime import Runtime
 
 from .bot import APPID, SECRET
-from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, capture_raw
+from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, assert_no_violations, capture_raw
 from .fake_platform import FakeQQPlatform
 
 
@@ -76,4 +76,5 @@ class NetworkStack:
 
     def assert_clean(self) -> None:
         assert_no_leaks(self._raw.lines, (self._app_secret, *self.platform.secrets))
+        assert_no_violations(self.platform.violations)
         assert_no_new_threads(self._threads_before)

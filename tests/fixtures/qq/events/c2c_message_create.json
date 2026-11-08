@@ -18,7 +18,9 @@
         "message_type": 0,
         "message_scene": {
           "source": "default",
-          "ext": ["msg_idx=REFIDX_xxxxxxxxxxxxxxx=="]
+          "ext": [
+            "msg_idx=REFIDX_xxxxxxxxxxxxxxx=="
+          ]
         },
         "timestamp": "2026-07-21T10:00:00+08:00"
       }
@@ -51,7 +53,9 @@
         },
         "message_scene": {
           "source": "default",
-          "ext": ["msg_idx=REFIDX_yyyyyyyyyyyyyyy=="]
+          "ext": [
+            "msg_idx=REFIDX_yyyyyyyyyyyyyyy=="
+          ]
         },
         "timestamp": "2026-07-21T10:01:00+08:00"
       }
@@ -78,7 +82,10 @@
         ],
         "message_scene": {
           "source": "default",
-          "ext": ["ref_msg_idx=REFIDX_aaaaaaaaaaaaaaa==", "msg_idx=REFIDX_zzzzzzzzzzzzzzz=="]
+          "ext": [
+            "ref_msg_idx=REFIDX_aaaaaaaaaaaaaaa==",
+            "msg_idx=REFIDX_zzzzzzzzzzzzzzz=="
+          ]
         },
         "timestamp": "2026-07-21T10:02:00+08:00"
       }

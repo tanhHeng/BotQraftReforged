@@ -15,6 +15,9 @@ from urllib.parse import parse_qsl
 
 from aiohttp import WSMsgType, web
 
+from .faults import Fault
+from .platform_rules import Rejection, SendRules
+
 # Synthetic official user ID; never copy IDs from local runtime data.
 USER_ID = '0123456789ABCDEF0123456789ABCDEF'
 GROUP_OPENID = 'group-route'
@@ -71,12 +74,26 @@ class _Gateway:
     query: dict[str, str] | None = None
 
 
+@dataclass
+class _FaultRule:
+    method: str
+    pattern: re.Pattern
+    fault: Fault
+    remaining: int
+
+
+def _scene(call: Call) -> str:
+    return 'group' if call.match['kind'] == 'groups' else 'c2c'
+
+
 class FakeQQPlatform:
     """In-process QQ platform bound to 127.0.0.1 on a free port."""
     SESSION_ID = 'fake-gateway-session-private'
     GATEWAY_TICKET = 'fake-gateway-ticket-private'
     UPLOAD_SIGNATURE = 'fake-presigned-signature-private'
     BLOCK_SIZE = 1024 * 1024
+    # The platform dictates chunk retries through upload_config (rich-media docs); the real default is 300 s.
+    UPLOAD_RETRY_TIMEOUT = 2
 
     def __init__(self) -> None:
         self.calls: list[Call] = []
@@ -94,6 +111,11 @@ class FakeQQPlatform:
         self._ids = itertools.count(1)
         self._runner: web.AppRunner | None = None
         self.base_url = ''
+        self.rules = SendRules()
+        # Requests the official rules reject; harness teardown fails the test if any are left.
+        self.violations: list[str] = []
+        self._faults: list[_FaultRule] = []
+        self._deleted_urls: set[str] = set()
         self._install_default_routes()
 
     # Lifecycle
@@ -150,16 +172,39 @@ class FakeQQPlatform:
         regex = re.compile(pattern)
         return [call for call in self.calls if call.method == method and regex.fullmatch(call.path)]
 
+    def fail(self, method: str, pattern: str, fault: Fault, *, times: int = 1) -> None:
+        """Answer the next ``times`` matching requests with ``fault`` instead of the route."""
+        self._faults.append(_FaultRule(method, re.compile(pattern), fault, times))
+
+    def clear_faults(self) -> None:
+        """Drop every pending fault, used or not."""
+        self._faults.clear()
+
+    def take_violations(self) -> list[str]:
+        """Return and clear rule violations, for tests that provoke them on purpose."""
+        violations, self.violations = self.violations, []
+        return violations
+
     async def _dispatch(self, request: web.Request) -> web.StreamResponse:
         call = Call(request.method, request.path, dict(request.query), dict(request.headers), await request.read())
         self.calls.append(call)
+        for rule in self._faults:
+            if rule.remaining and rule.method == request.method and rule.pattern.fullmatch(request.path):
+                rule.remaining -= 1
+                return await rule.fault(request)
         for route in (*self._overrides, *self._routes):
             if route.method != request.method:
                 continue
             match = route.pattern.fullmatch(request.path)
             if match is not None:
                 call.match = match
-                result = await route.handler(call)
+                try:
+                    result = await route.handler(call)
+                except Rejection as rejection:
+                    if rejection.violation:
+                        self.violations.append('{} {}: {}'.format(request.method, request.path, rejection.message))
+                    return web.json_response({'code': rejection.code, 'err_code': rejection.code,
+                                              'message': rejection.message}, status=400)
                 if isinstance(result, dict):
                     self._harvest(result)
                     return web.json_response(result)
@@ -216,14 +261,18 @@ class FakeQQPlatform:
         api_client._base_url = self.base_url
 
     async def _message(self, call: Call) -> dict[str, Any]:
-        scene = 'group' if call.match['kind'] == 'groups' else 'c2c'
+        scene = _scene(call)
+        self.rules.check_send(scene, call.match['conversation'], call.json,
+                              {record['url'] for record in self.media_images.values()}, self._deleted_urls)
         sent = Sent(scene, call.match['conversation'], call.json)
         self.sent.append(sent)
         await self._sent_queue.put(sent)
         return {'id': self._next_id('sent'), 'timestamp': datetime.now(timezone.utc).isoformat()}
 
     async def _file(self, call: Call) -> dict[str, Any]:
-        return {'file_uuid': self._next_id('file'), 'file_info': self._next_id('file-info'), 'ttl': 3600}
+        file_info = self._next_id('file-info')
+        self.rules.record_file(file_info, _scene(call), call.match['conversation'])
+        return {'file_uuid': self._next_id('file'), 'file_info': file_info, 'ttl': 3600}
 
     async def _upload_prepare(self, call: Call) -> dict[str, Any]:
         upload_id = self._next_id('upload')
@@ -231,9 +280,11 @@ class FakeQQPlatform:
         count = max(1, -(-size // self.BLOCK_SIZE))
         parts = [{'index': index, 'presigned_url': '{}/upload/{}/{}?sig={}'.format(
             self.base_url, upload_id, index, self.UPLOAD_SIGNATURE)} for index in range(1, count + 1)]
-        return {'upload_id': upload_id, 'block_size': self.BLOCK_SIZE, 'parts': parts}
+        return {'upload_id': upload_id, 'block_size': self.BLOCK_SIZE, 'parts': parts,
+                'upload_config': {'concurrency': 1, 'retry_timeout': self.UPLOAD_RETRY_TIMEOUT, 'retry_delay': 1}}
 
     async def _image_prepare(self, call: Call) -> dict[str, Any]:
+        SendRules.check_image_upload(call.json, len(self.media_images))
         upload_id = self._next_id('image-upload')
         return {'upload_id': upload_id,
                 'presigned_url': '{}/upload-image/{}?sig={}'.format(self.base_url, upload_id, self.UPLOAD_SIGNATURE)}
@@ -246,7 +297,9 @@ class FakeQQPlatform:
         return record
 
     async def _image_delete(self, call: Call) -> web.StreamResponse:
-        self.media_images.pop(call.match['image_id'], None)
+        record = self.media_images.pop(call.match['image_id'], None)
+        if record is not None:
+            self._deleted_urls.add(record['url'])
         return web.Response(status=204)
 
     async def _panel_list(self, call: Call) -> dict[str, Any]:
@@ -339,6 +392,7 @@ class FakeQQPlatform:
         """Dispatch one op-0 event to the connected bot and return its envelope ID."""
         await self.wait_connected()
         event_id = self._next_id('event')
+        self.rules.record_event(event_type, event_id, data)
         await self._gateway.ws.send_json({'op': 0, 't': event_type, 's': next(self._sequence), 'id': event_id, 'd': data})
         return event_id
 

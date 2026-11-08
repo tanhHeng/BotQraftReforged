@@ -1,0 +1,66 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html",
+  "last_updated": "10/28/2026, 11:59:59 AM",
+  "fields": {
+    "msg_type": {
+      "type": "integer",
+      "required": false
+    },
+    "content": {
+      "type": "string",
+      "required": false
+    },
+    "markdown": {
+      "type": "object",
+      "required": false
+    },
+    "keyboard": {
+      "type": "object",
+      "required": false
+    },
+    "msg_id": {
+      "type": "string",
+      "required": false
+    },
+    "event_id": {
+      "type": "string",
+      "required": false
+    },
+    "msg_seq": {
+      "type": "integer",
+      "required": false
+    },
+    "media": {
+      "type": "object",
+      "required": false
+    },
+    "message_reference": {
+      "type": "object",
+      "required": false
+    },
+    "is_wakeup": {
+      "type": "boolean",
+      "required": false
+    },
+    "card": {
+      "type": "object",
+      "required": false
+    },
+    "input_notify": {
+      "type": "object",
+      "required": false
+    }
+  },
+  "msg_types": [
+    0,
+    2,
+    6,
+    7,
+    8
+  ],
+  "event_id_events": [
+    "C2C_MSG_RECEIVE",
+    "FRIEND_ADD",
+    "INTERACTION_CREATE"
+  ]
+}
