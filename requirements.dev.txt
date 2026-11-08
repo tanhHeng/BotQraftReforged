@@ -3,3 +3,4 @@
 build>=1.2,<2
 pytest>=9,<10
 pytest-asyncio>=1.4,<2
+Pillow>=10,<13
