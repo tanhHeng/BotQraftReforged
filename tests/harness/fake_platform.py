@@ -417,13 +417,18 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _message_scene(msg_id: str) -> dict[str, Any]:
+    # Every documented message event example carries a reference index in message_scene.ext.
+    return {'source': 'default', 'ext': ['msg_idx=REFIDX_' + msg_id]}
+
+
 def group_message(content: str, *, msg_id: str, user_id: str = USER_ID, **extra: Any) -> dict[str, Any]:
     """Event body shared by GROUP_AT_MESSAGE_CREATE and GROUP_MESSAGE_CREATE."""
     return {'id': msg_id, 'author': {'id': user_id, 'member_openid': MEMBER_OPENID}, 'content': content,
-            'group_openid': GROUP_OPENID, 'timestamp': _now(), **extra}
+            'group_openid': GROUP_OPENID, 'timestamp': _now(), 'message_scene': _message_scene(msg_id), **extra}
 
 
 def c2c_message(content: str, *, msg_id: str, user_id: str = USER_ID, **extra: Any) -> dict[str, Any]:
     """Event body for C2C_MESSAGE_CREATE."""
     return {'id': msg_id, 'author': {'id': user_id, 'user_openid': USER_OPENID}, 'content': content,
-            'timestamp': _now(), **extra}
+            'timestamp': _now(), 'message_scene': _message_scene(msg_id), **extra}
