@@ -7,7 +7,10 @@ import html
 import re
 import warnings
 import copy
+import uuid
+from string import Formatter
 from urllib.parse import quote
+from botqraft.message.media import QImage, QMediaBase
 from botqraft.message.user import User
 from abc import ABC, abstractmethod
 
@@ -151,6 +154,7 @@ class QTextBase(ABC):
         text = self.text
         markdown_text = self._as_markdown()
         keyboard = self.get_keyboard()
+        images = dict(getattr(self, '_images', {}))
         # Build everything first: failed later operands never partially mutate self.
         for part in parts:
             if isinstance(part, str):
@@ -161,6 +165,8 @@ class QTextBase(ABC):
             elif isinstance(part, QText) or (markdown and isinstance(part, QMarkdown)):
                 text += part._as_markdown() if markdown else part.text
                 markdown_text += part._as_markdown()
+                if markdown:
+                    images.update(getattr(part, '_images', {}))
                 right_keyboard = part.get_keyboard()
                 if right_keyboard is not None:
                     if keyboard is not None:
@@ -172,7 +178,9 @@ class QTextBase(ABC):
             keyboard.to_payload()
         self.text = text
         self._keyboard = keyboard
-        if not markdown:
+        if markdown:
+            self._images = images
+        else:
             self._remember_markdown(markdown_text)
         return self
 
@@ -216,6 +224,72 @@ class QText(QTextBase):
 
 class QMarkdown(QTextBase):
     """QQ Markdown message content with literal operands escaped during append."""
+    def __init__(self: Self, text: str = '', *, keyboard: QKeyboardBase | None = None) -> None:
+        """Create Markdown content; the text is submitted as markup without escaping.
+
+        :param text: Markdown markup.
+        :param keyboard: An optional validated keyboard attached to this message.
+        """
+        super().__init__(text, keyboard=keyboard)
+        # Placeholder URL -> local image uploaded by MessageSender, which substitutes the returned raw_url.
+        self._images: dict[str, QImage] = {}
+
+    def format(self: Self, /, *args: Any, **kwargs: Any) -> "QMarkdown":
+        """Fill ``{}`` fields like str.format, treating this message's text as the Markdown template.
+
+        Plain values are formatted with their spec and escaped. QText/QMarkdown values keep their markup and
+        take no spec; at most one keyboard may come from the template and values together. A QImage becomes
+        ``![image #Wpx #Hpx](url)``. ``{image:208x320}`` sets the size; otherwise local images use the size in
+        their header and URL images are embedded without one. Local images must be PNG, JPEG, GIF or WebP of
+        at most 10 MiB: they are uploaded to the QQ media store when the message is sent, referenced by the
+        returned ``qqbot-media://`` link, and deleted from the store after the send attempt.
+
+        :param args: Positional field values.
+        :param kwargs: Named field values.
+        :return: A new QMarkdown; this message is unchanged.
+        :raises TypeError: A value is other media or delayed translation.
+        :raises ValueError: An image size spec is invalid, a local image is unsupported, a message field has a
+            spec or a !s/!r/!a conversion, or values bring a second keyboard.
+        """
+        keyboard = self.get_keyboard()
+        keyboard = keyboard.copy() if keyboard is not None else None
+        keyboard_owner: object = None
+        images = dict(self._images)
+
+        class MarkdownFormatter(Formatter):
+            def convert_field(self, value: Any, conversion: str | None) -> Any:
+                # !s/!r/!a would turn messages into escaped text, dropping their markup and pending uploads.
+                if conversion is not None and isinstance(value, (QTextBase, QMediaBase)):
+                    raise ValueError('Message and media format fields do not support !s, !r or !a')
+                return super().convert_field(value, conversion)
+
+            def format_field(self, value: Any, spec: str) -> str:
+                nonlocal keyboard, keyboard_owner
+                if isinstance(value, QImage):
+                    return _image_markdown(value, spec, images)
+                if isinstance(value, QMediaBase):
+                    raise TypeError('Markdown can only embed QImage, not {}'.format(type(value).__name__))
+                if not isinstance(value, QTextBase):
+                    return escape_markdown(format(value, spec))
+                if hasattr(value, '_evaluate_translation'):
+                    raise TypeError('QMarkdown.format needs concrete text; translate it with tr first')
+                if spec:
+                    raise ValueError('QText and QMarkdown format fields take no format spec')
+                value_keyboard = value.get_keyboard()
+                # A value used in several fields contributes its keyboard once, as in tr.
+                if value_keyboard is not None and value is not keyboard_owner:
+                    if keyboard is not None:
+                        raise ValueError('A combined message may contain only one keyboard')
+                    keyboard = value_keyboard.copy()
+                    keyboard_owner = value
+                images.update(getattr(value, '_images', {}))
+                return value._as_markdown()
+
+        text = MarkdownFormatter().vformat(self.text, args, kwargs)
+        result = QMarkdown(text, keyboard=keyboard)
+        result._images = {placeholder: image for placeholder, image in images.items() if placeholder in text}
+        return result
+
     def append(self: Self, *parts: "str | QText | QMarkdown") -> Self:
         """Append content atomically while preserving the one-keyboard-per-message constraint.
         
@@ -230,7 +304,9 @@ class QMarkdown(QTextBase):
         :return: An independent message of the same concrete type.
         """
         keyboard = self.get_keyboard()
-        return type(self)(self.text, keyboard=keyboard.copy() if keyboard is not None else None)
+        result = type(self)(self.text, keyboard=keyboard.copy() if keyboard is not None else None)
+        result._images = dict(self._images)
+        return result
 
     def to_plain_text(self: Self) -> str:
         """Return the stored text representation without the keyboard.
@@ -243,10 +319,50 @@ class QMarkdown(QTextBase):
         """Validate and encode a QQ message payload, including its optional keyboard.
         
         :return: The encoded QQ message fields.
+        :raises ValueError: The message embeds local images, which only reply/send can upload.
         """
+        if self._images:
+            raise ValueError('QMarkdown with local images can only be encoded while sending; use reply or send')
+        return self._encode()
+
+    def _encode(self: Self) -> dict[str, Any]:
+        """Encode the payload; pending image placeholders stay in the content for MessageSender."""
         if not isinstance(self.text, str):
             raise TypeError('QMarkdown text must be a string')
         return self._payload_with_keyboard({'msg_type': 2, 'markdown': {'content': self.text}})
+
+
+_IMAGE_SIZE = re.compile(r'([1-9][0-9]*)x([1-9][0-9]*)')
+# Left unencoded: URL delimiters. Spaces, parentheses and non-ASCII are percent-encoded so they cannot end the link target.
+_URL_SAFE = ":/?#[]@!$&'*+,;=%~"
+
+
+def markdown_url(url: str) -> str:
+    """Encode a URL for use as a Markdown link or image target.
+
+    :param url: Absolute URL; existing percent escapes are kept.
+    :return: The URL with characters that would end the target percent-encoded.
+    """
+    return quote(url, safe=_URL_SAFE)
+
+
+def _image_markdown(image: QImage, spec: str, images: dict[str, QImage]) -> str:
+    size = None
+    if spec:
+        match = _IMAGE_SIZE.fullmatch(spec)
+        if match is None:
+            raise ValueError('image format spec must be WIDTHxHEIGHT in pixels, e.g. {image:208x320}')
+        size = int(match[1]), int(match[2])
+    if image.url is not None:
+        target = markdown_url(image.url)
+    else:
+        # Validated now so unsupported images fail at format time instead of inside the send Future.
+        _, width, height = image._markdown_header()
+        size = size or (width, height)
+        target = 'botqraft-image:' + uuid.uuid4().hex
+        images[target] = image
+    # QQ treats the size as optional for both public URLs and qqbot-media references.
+    return '![image{}]({})'.format(' #{}px #{}px'.format(*size) if size else '', target)
 
 
 class QTextAt(QText):

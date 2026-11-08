@@ -162,7 +162,13 @@ class TranslationManager(NativeTranslationManager):
         except Exception as error:
             raise ValueError('Failed to format QQ translation {}'.format(key)) from error
         if has_markdown:
-            return QMarkdown(formatted, keyboard=copy.deepcopy(keyboard))
+            result = QMarkdown(formatted, keyboard=copy.deepcopy(keyboard))
+            if not missing_translation:
+                # Placeholders of embedded local images survive formatting; keep the uploads this language uses.
+                for value in resolved.values():
+                    result._images.update((placeholder, image) for placeholder, image in getattr(value, '_images', {}).items()
+                                          if placeholder in formatted)
+            return result
         if has_text:
             result = QText(formatted, keyboard=copy.deepcopy(keyboard))
             from string import Formatter

@@ -29,6 +29,47 @@ assert payload['markdown']['content'] == '**Echo**: &lt;hello&gt;'
 
 `QText` 和 `QMarkdown` 相加，结果是 `QMarkdown`，其中 `QText` 部分按纯文本转义。`set_keyboard(None)` 会移除键盘。每条组合消息最多只能有一个键盘：组合出第二个键盘时会抛出 `ValueError`，原来的内容和键盘保持不变。键盘和按钮的写法见[按钮：键盘与点击响应](interactions.md)。
 
+## 在 Markdown 里放图片
+
+想让图片和文字出现在同一条消息里？把 `QMarkdown` 当成模板，用 `format` 把 `QImage` 填进 `{}` 字段：
+
+```python
+from pathlib import Path
+
+from botqraft.api.qtext import QImage, QMarkdown
+
+message = QMarkdown('**今日统计**\n{chart}\n共 {count} 条').format(
+    chart=QImage(Path('chart.png')),
+    count=42,
+)
+source.reply(message)
+```
+
+图片会变成官方文档里的写法 `![image #宽px #高px](url)`。本地图片（文件、内存数据或流）在发送时由框架上传到 QQ 的[素材管理](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/material-management.html)，上传成功后，把平台返回的 `qqbot-media://` 引用填进 Markdown。所以这条消息只能交给 `source.reply` 或 `server.send` 发送；对它调用 `to_payload()` 会抛出 `ValueError`。
+
+本地图片要满足平台的要求，`format` 时就会检查，不满足会抛出 `ValueError`：
+
+- 格式是 PNG、JPEG、GIF 或 WebP。框架按文件内容判断格式，上传时会自动换上对应的扩展名。
+- 大小不超过 10 MiB。
+
+图片尺寸有两种给法：
+
+- 不写：本地图片由框架从文件头读出宽高；公网 URL 的图片不带尺寸，按平台默认方式显示。
+- 写在字段里：`{chart:208x320}` 表示宽 208、高 320 像素。
+
+公网 URL 的图片不需要上传，地址会直接写进 Markdown，平台自己去下载。
+
+`format` 的其他规则：
+
+- 模板本身按 Markdown 原样保留。想写字面的 `{` 或 `}`，请写成 <code v-pre>{{</code> 和 <code v-pre>}}</code>。
+- 普通值（字符串、数字等）先按字段里的格式规则格式化，再转义，和 `append` 一样安全。
+- `QText`、`QMarkdown` 保留各自的 Markdown，不能写格式规则。模板和参数加起来最多只能带一个键盘；同一个参数用在多个字段里，它的键盘只算一次。
+- 消息和图片字段不能写 `!s`、`!r`、`!a` 转换，否则会抛出 `ValueError`。
+- `QVideo`、`QVoice`、`QFile` 不能放进 Markdown，会抛出 `TypeError`；延迟翻译文本也一样，请先用 `tr` 翻译好再填进去。
+- `format` 返回一个新消息，原模板不变。结果可以继续 `append`、相加，或者作为 `tr` 的参数，图片都会跟着走。
+
+每次发送都会重新上传。平台限制每个机器人最多存 100 张素材，所以发送结束后，不管成功还是失败，框架都会把这次上传的图片从素材库删掉；已经发出的消息不受影响。删除失败只记一条警告日志，不影响发送结果。用 `reply` 回复时，如果上传完成后已经过了被动回复的有效期，Future 会以 `PassiveReplyExpiredError` 结束。
+
 ## 添加文本交互
 
 文本交互用专门的对象来表达。追加到 `QMarkdown` 的普通字符串里，即使出现标签样式的文字，也会被转义成普通文本。但 `QMarkdown(...)` 构造器里的字符串，以及直接发送的 `QText` 文本，都会原样提交，所以不要把用户输入放进去。

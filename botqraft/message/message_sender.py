@@ -21,8 +21,8 @@ from botqraft.event.qq_interaction import QQInteraction
 from botqraft.message.message_received import QQMessageReceived
 from botqraft.message.message_receipt import QQMessageReceipt
 from botqraft.message.user import C2C, Group
-from botqraft.message.media import QMediaBase
-from botqraft.message.qtext.text import QTextBase, QText
+from botqraft.message.media import QImage, QMediaBase
+from botqraft.message.qtext.text import QMarkdown, QTextBase, QText, markdown_url
 from botqraft.network.exception import NetworkError, NotReadyError, ResultUnknownError
 from botqraft.utils.exception import PassiveReplyExpiredError
 
@@ -55,6 +55,8 @@ class MessageSender:
         self._closed = False
         self._time_observation = None
         self._time_warning_generation = 0
+        # Strong references: the event loop only keeps weak references to running tasks.
+        self._image_cleanups: set[asyncio.Task] = set()
 
 
     def get_time_observation(self):
@@ -260,20 +262,21 @@ class MessageSender:
             raise ValueError('reference belongs to a different conversation')
         return {'message_id': self._string(index, 'reference index')}
 
-    def _content(self: Self, message: str | QTextBase) -> dict[str, Any]:
+    def _content(self: Self, message: str | QTextBase) -> tuple[dict[str, Any], dict[str, QImage]]:
         if not isinstance(message, (str, QTextBase)):
             raise TypeError('message must be str, QTextBase or QMediaBase')
         evaluated = self.runtime.translation_manager.evaluate(message)
         text = QText(evaluated) if isinstance(evaluated, str) else evaluated
         if not isinstance(text, QTextBase):
             raise TypeError('evaluated message must be str or QTextBase')
-        payload = deepcopy(text.to_payload())
+        images = dict(text._images) if isinstance(text, QMarkdown) else {}
+        payload = deepcopy(text._encode() if images else text.to_payload())
         if not isinstance(payload, dict):
             raise TypeError('message encoder must return a dict')
         # QQ does not render mention tags in plain-text messages yet; keep sending them until the platform adapts.
         if payload.get('msg_type') == 0 and '<qqbot-at-user ' in payload.get('content', ''):
             self.runtime.logger.warning('QQ does not render QTextAt mentions in plain-text messages yet; combine them into QMarkdown to show @')
-        return payload
+        return payload, images
 
     def send(self: Self, target: Group | C2C, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, msg_id: str | None = None, event_id: str | None = None, passive_context: QQEvent | None = None) -> Future[QQMessageReceipt]:
         """Validate routing and content synchronously, snapshot the payload, then submit the send operation.
@@ -298,7 +301,7 @@ class MessageSender:
         if passive_context is not None and msg_id is None and event_id is None:
             raise ValueError('passive context requires msg_id or event_id')
         media = message if isinstance(message, QMediaBase) else None
-        payload = {} if media is not None else self._content(message)
+        payload, images = ({}, {}) if media is not None else self._content(message)
         reference = self._reference(refer_msg, scene, conversation)
         if reference is not None:
             payload['message_reference'] = reference
@@ -313,15 +316,56 @@ class MessageSender:
                 payload['msg_seq'] = sequence
 
         async def send_snapshot() -> QQMessageReceipt:
-            if media is not None:
-                payload['msg_type'] = 7
-                payload['media'] = {'file_info': await self._upload_media(scene, conversation, media)}
-                if deadline is not None and time.monotonic() >= deadline:
+            stored: list[str] = []
+            try:
+                if media is not None:
+                    payload['msg_type'] = 7
+                    payload['media'] = {'file_info': await self._upload_media(scene, conversation, media)}
+                if images:
+                    payload['markdown']['content'] = await self._upload_markdown_images(payload['markdown']['content'], images, stored)
+                if (media is not None or images) and deadline is not None and time.monotonic() >= deadline:
                     raise PassiveReplyExpiredError('passive reply window ended during media upload')
-            raw = await self.runtime.api_client.send_message(scene, conversation, payload)
-            return QQMessageReceipt(raw, scene, conversation)
+                raw = await self.runtime.api_client.send_message(scene, conversation, payload)
+                return QQMessageReceipt(raw, scene, conversation)
+            finally:
+                if stored:
+                    # Shielded so cancelling the send still attempts every deletion; the task set keeps it alive.
+                    cleanup = asyncio.ensure_future(self._delete_markdown_images(stored))
+                    self._image_cleanups.add(cleanup)
+                    cleanup.add_done_callback(self._image_cleanups.discard)
+                    await asyncio.shield(cleanup)
 
         return self.runtime.network_loop.submit(send_snapshot(), operation=f'send {scene} message')
+
+    async def _upload_markdown_images(self: Self, content: str, images: dict[str, QImage], stored: list[str]) -> str:
+        """Upload the images still referenced by content to the QQ media store and substitute their references.
+
+        :param stored: Receives the image ID of every completed upload, for deletion after the send attempt.
+        """
+        api = self.runtime.api_client
+        timeout = self.runtime.get_config().http.timeout
+        urls: dict[int, str] = {}
+        for placeholder, image in images.items():
+            # Templates may drop a field (e.g. a translation not using it); never upload unused images.
+            if placeholder not in content:
+                continue
+            if id(image) not in urls:
+                name, content_type, data, md5, sha1 = await asyncio.to_thread(image._markdown_upload)
+                plan = await api.prepare_media_image(name, len(data), content_type, md5, sha1)
+                await api.upload_part(plan['presigned_url'], data, timeout, content_type=content_type, operation='upload markdown image')
+                done = await api.complete_media_image(plan['upload_id'], md5)
+                stored.append(done['image_id'])
+                urls[id(image)] = done['url']
+            content = content.replace(placeholder, markdown_url(urls[id(image)]))
+        return content
+
+    async def _delete_markdown_images(self: Self, image_ids: list[str]) -> None:
+        # Sent messages keep QQ's own copy, so store entries only count against the 100-image quota.
+        for image_id in image_ids:
+            try:
+                await self.runtime.api_client.delete_media_image(image_id)
+            except Exception as error:
+                self.runtime.logger.warning('Could not delete Markdown image %s from the QQ media store: %s', image_id, error)
 
     async def _upload_media(self: Self, scene: str, conversation: str, media: QMediaBase) -> str:
         api = self.runtime.api_client

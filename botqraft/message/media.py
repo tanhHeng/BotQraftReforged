@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import io
 import os
+import struct
 from pathlib import Path
 from threading import Lock
 from typing import IO, ClassVar
@@ -86,6 +87,10 @@ class QMediaBase:
             return _MediaReader(self._stream, self._start, owned=False)
         raise ValueError('URL media sources are uploaded by URL')
 
+    def __deepcopy__(self: Self, memo: dict) -> Self:
+        # Sources are validated snapshots and streams cannot be copied, so copies of messages share the media.
+        return self
+
     def __repr__(self: Self) -> str:
         source = self._url if self._url is not None else self._path if self._path is not None else 'bytes' if self._data is not None else 'stream'
         return f'{type(self).__name__}({source!r}, name={self.name!r})'
@@ -94,6 +99,38 @@ class QMediaBase:
 class QImage(QMediaBase):
     """Image media (file_type=1); supported formats and size downgrades are decided by QQ."""
     file_type = 1
+
+    def _markdown_header(self: Self) -> tuple[str, int, int]:
+        """Validate a local source for Markdown embedding and read its content type and pixel size.
+
+        :raises ValueError: The source is a URL, not a PNG/JPEG/GIF/WebP image, or larger than 10 MiB.
+        """
+        reader = self._open()
+        try:
+            header = _read_image_header(reader)
+            if reader.read(MAX_MARKDOWN_IMAGE_SIZE, 1):
+                raise ValueError('Markdown images must not exceed 10 MiB')
+            return header
+        finally:
+            reader.close()
+
+    def _markdown_upload(self: Self) -> tuple[str, str, bytes, str, str]:
+        """Re-validate and read the source for the QQ media store; call off the network loop.
+
+        :return: File name with the extension QQ requires for the content type, content type, bytes, MD5 and SHA-1.
+        :raises ValueError: The source is no longer a valid Markdown image.
+        """
+        reader = self._open()
+        try:
+            content_type = _read_image_header(reader)[0]
+            data = reader.read(0, MAX_MARKDOWN_IMAGE_SIZE + 1)
+        finally:
+            reader.close()
+        if len(data) > MAX_MARKDOWN_IMAGE_SIZE:
+            raise ValueError('Markdown images must not exceed 10 MiB')
+        # QQ rejects names whose extension differs from the declared content type.
+        name = Path(self.name).stem + _IMAGE_EXTENSIONS[content_type]
+        return name, content_type, data, hashlib.md5(data).hexdigest(), hashlib.sha1(data).hexdigest()
 
 
 class QVideo(QMediaBase):
@@ -183,3 +220,63 @@ def _check_name(name: str) -> None:
         raise ValueError('media name must be a non-empty string')
     if any(char in name for char in '/\\') or any(ord(char) < 32 for char in name):
         raise ValueError('media name must not contain path separators or control characters')
+
+
+# Formats and size accepted by the QQ media store for Markdown images.
+MAX_MARKDOWN_IMAGE_SIZE = 10 * 1024 * 1024
+_IMAGE_EXTENSIONS = {'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp'}
+# JPEG start-of-frame markers; C4 (DHT), C8 (JPG) and CC (DAC) share the range but carry no size.
+_JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
+_JPEG_STANDALONE = frozenset({0x01, *range(0xD0, 0xD8)})
+
+
+def _read_image_header(reader: _MediaReader) -> tuple[str, int, int]:
+    head = reader.read(0, 30)
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        if len(head) < 24 or head[12:16] != b'IHDR':
+            raise ValueError('PNG image has no readable IHDR header')
+        content_type = 'image/png'
+        width, height = struct.unpack('>II', head[16:24])
+    elif head.startswith((b'GIF87a', b'GIF89a')):
+        if len(head) < 10:
+            raise ValueError('GIF image has no readable screen descriptor')
+        content_type = 'image/gif'
+        width, height = struct.unpack('<HH', head[6:10])
+    elif head.startswith(b'RIFF') and head[8:12] == b'WEBP':
+        content_type = 'image/webp'
+        chunk = head[12:16]
+        if chunk == b'VP8 ' and len(head) >= 30 and head[23:26] == b'\x9d\x01\x2a':
+            width, height = (value & 0x3FFF for value in struct.unpack('<HH', head[26:30]))
+        elif chunk == b'VP8L' and len(head) >= 25 and head[20] == 0x2F:
+            bits = int.from_bytes(head[21:25], 'little')
+            width, height = (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        elif chunk == b'VP8X' and len(head) >= 30:
+            width, height = int.from_bytes(head[24:27], 'little') + 1, int.from_bytes(head[27:30], 'little') + 1
+        else:
+            raise ValueError('WebP image has no readable frame header')
+    elif head.startswith(b'\xff\xd8'):
+        content_type = 'image/jpeg'
+        offset = 2
+        while True:
+            segment = reader.read(offset, 9)
+            if len(segment) < 2 or segment[0] != 0xFF:
+                raise ValueError('JPEG image has no readable frame header')
+            marker = segment[1]
+            if marker == 0xFF:
+                offset += 1
+                continue
+            if marker in _JPEG_STANDALONE:
+                offset += 2
+                continue
+            if marker in _JPEG_FRAMES and len(segment) == 9:
+                height, width = struct.unpack('>HH', segment[5:9])
+                break
+            length = int.from_bytes(segment[2:4], 'big') if len(segment) >= 4 else 0
+            if marker in (0xD9, 0xDA) or length < 2:
+                raise ValueError('JPEG image has no readable frame header')
+            offset += 2 + length
+    else:
+        raise ValueError('Markdown images must be PNG, JPEG, GIF or WebP')
+    if width <= 0 or height <= 0:
+        raise ValueError('image header reports an empty size')
+    return content_type, width, height

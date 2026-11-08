@@ -273,31 +273,35 @@ class ApiClient:
                                    operation='prepare media upload', required=('upload_id',),
                                    validate=lambda data: self._validate_upload_plan(data, int(digest['size'])))
 
-    async def upload_part(self: Self, url: str, data: bytes, timeout: float) -> None:
-        """PUT one chunk to its presigned URL. The URL is a credential and never appears in logs or errors.
+    async def upload_part(self: Self, url: str, data: bytes, timeout: float, *, content_type: str | None = None,
+                          operation: str = 'upload media part') -> None:
+        """PUT bytes to a presigned URL. The URL is a credential and never appears in logs or errors.
 
-        :param url: Presigned upload URL from upload_prepare.
-        :param data: Chunk bytes.
+        :param url: Presigned upload URL from upload_prepare or prepare_media_image.
+        :param data: Chunk or file bytes.
         :param timeout: Total seconds allowed for this attempt.
+        :param content_type: Content-Type header; the media store requires the type declared in prepare.
+        :param operation: Operation name used in errors.
         :return: No return value.
         """
         if self._session is None or self._closed:
             raise RuntimeError('ApiClient is not open')
         context = SimpleNamespace(sent=False)
         status = None
+        headers = {'Content-Type': content_type} if content_type is not None else None
         try:
-            async with self._session.put(url, data=data, timeout=aiohttp.ClientTimeout(total=timeout),
+            async with self._session.put(url, data=data, headers=headers, timeout=aiohttp.ClientTimeout(total=timeout),
                                          allow_redirects=False, trace_request_ctx=context) as response:
                 status = response.status
                 await response.read()
                 if not 200 <= status < 300:
-                    raise PlatformError('upload media part rejected', category=_category(status, None, False), http_code=status)
+                    raise PlatformError(operation + ' rejected', category=_category(status, None, False), http_code=status)
         except PlatformError:
             raise
-        # A chunk PUT cannot create a message, so cancellation stays cancellation instead of an unknown result.
+        # A presigned PUT cannot create a message, so cancellation stays cancellation instead of an unknown result.
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
             cls = ResultUnknownError if context.sent else NetworkError
-            raise cls(f'upload media part: {type(error).__name__}', http_code=status) from None
+            raise cls(f'{operation}: {type(error).__name__}', http_code=status) from None
 
     async def upload_part_finish(self: Self, scene: str | Scene, conversation: str, upload_id: str, index: int, size: int, md5: str, timeout: float) -> None:
         """Confirm that one chunk was stored.
@@ -330,10 +334,48 @@ class ApiClient:
                                          'file_name': file_name, 'upload_id': upload_id},
                                    operation='merge media upload', required=('file_info',))
 
+    async def prepare_media_image(self: Self, file_name: str, file_size: int, content_type: str, md5: str, sha1: str) -> dict[str, Any]:
+        """Start a Markdown image upload to the bot's QQ media store.
+
+        :param file_name: File name whose extension matches content_type.
+        :param file_size: Size in bytes.
+        :param content_type: image/png, image/jpeg, image/gif or image/webp.
+        :param md5: Whole-file MD5 hex digest.
+        :param sha1: Whole-file SHA-1 hex digest.
+        :return: Response with upload_id and the presigned_url to PUT the bytes to.
+        """
+        body = {'file_name': file_name, 'file_size': file_size, 'content_type': content_type, 'md5': md5, 'sha1': sha1}
+        return await self._request('POST', '/v2/media-images/prepare', json=body,
+                                   operation='prepare markdown image', required=('upload_id', 'presigned_url'))
+
+    async def complete_media_image(self: Self, upload_id: str, md5: str) -> dict[str, Any]:
+        """Finish a media store upload and return its Markdown reference.
+
+        :param upload_id: Upload task identifier from prepare_media_image.
+        :param md5: MD5 hex digest of the uploaded bytes, compared by QQ with the stored object.
+        :return: Response with image_id and the ``qqbot-media://`` url.
+        """
+        return await self._request('POST', '/v2/media-images/complete', json={'upload_id': upload_id, 'md5': md5},
+                                   operation='complete markdown image', required=('image_id', 'url'),
+                                   validate=self._validate_media_image)
+
+    async def delete_media_image(self: Self, image_id: str) -> None:
+        """Delete an image from the media store; messages already sent keep their copy.
+
+        :param image_id: Image ID from complete_media_image.
+        :return: No return value.
+        """
+        await self._request('DELETE', f'/v2/media-images/{_id(image_id, "image id")}/delete',
+                            operation='delete markdown image', allow_empty=True)
+
     @staticmethod
     def _media_path(scene: str | Scene, conversation: str, endpoint: str) -> str:
         kind = 'groups' if _scene(scene) == 'group' else 'users'
         return f'/v2/{kind}/{_id(conversation, "conversation")}/{endpoint}'
+
+    @staticmethod
+    def _validate_media_image(data: dict[str, Any]) -> str | None:
+        return None if data['url'].startswith('qqbot-media://') else 'media image url is not a qqbot-media reference'
 
     @staticmethod
     def _validate_upload_plan(data: dict[str, Any], size: int) -> str | None:
