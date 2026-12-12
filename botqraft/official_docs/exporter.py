@@ -29,6 +29,7 @@ class ExportResult:
     errors: list[dict[str, str]] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     redirected: dict[str, str] = field(default_factory=dict)
+    written: set[str] = field(default_factory=set)
 
     @property
     def complete(self: Self) -> bool:
@@ -193,6 +194,9 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
     for path in removed:
         logger.info('Removed %s', path)
     result = ExportResult(len(documents), len(records), destination, errors, removed, redirected)
+    result.written.update(record['path'] for record in records)
+    result.written.update(path.as_posix() for path in assets.cache.values())
+    result.written.update(('README.md', 'manifest.json'))
     manifest = {
         'base_url': scope.base_url,
         'route_count': route_count,
