@@ -1,5 +1,6 @@
 """QQ identity adaptation of native permission lists and highest-level lookup."""
 from __future__ import annotations
+from copy import copy
 from os import PathLike
 from typing import TYPE_CHECKING, Any
 from typing_extensions import Self
@@ -65,7 +66,25 @@ def validate_key(key: str) -> str:
 
 
 class PermissionStorage(ResourceStorageMixin, NativePermissionStorage):
-    pass
+    def with_grant(self: Self, player: str, level: PermissionLevelItem | None) -> Self:
+        """Stage a replacement without exposing unsaved grants to readers.
+
+        :param player: Canonical identity to remove from all existing levels.
+        :param level: New level, or None to remove the grant.
+        :return: A candidate using the same YAML file and save lock.
+        """
+        candidate = copy(self)
+        # MCDR replaces lists during save. Only lists edited before save need new contents.
+        candidate._data = self._data.copy()
+        for name in PermissionLevel.NAMES:
+            entries = self[name]
+            if level is not None and name == level.name:
+                updated = [entry for entry in entries or () if entry != player]
+                updated.append(player)
+                candidate[name] = updated
+            elif entries and player in entries:
+                candidate[name] = [entry for entry in entries if entry != player]
+        return candidate
 
 
 class PermissionManager(NativePermissionManager):
@@ -187,7 +206,7 @@ class PermissionManager(NativePermissionManager):
         if type(global_scope) is not bool:
             raise TypeError('global_scope must be bool')
         key = encode_identity(self._operation_user(subject, global_scope=global_scope), global_scope=global_scope)
-        self.set_permission_level(key, self._level(value))
+        self.set_permission_level(key, value)
 
     def remove_permission(self: Self, subject: User | QQCommandSource, *, global_scope: bool = False) -> None:
         """Remove an explicit QQ subject permission in the selected scope.
@@ -233,12 +252,15 @@ class PermissionManager(NativePermissionManager):
         :param player: Canonical encoded QQ permission identity.
         :return: No return value.
         """
+        self._replace_grant(player, None)
+        self.runtime.logger.mdebug('Removed QQ permission identity {}'.format(player))
+
+    def _replace_grant(self: Self, player: str, level: PermissionLevelItem | None) -> None:
         validate_key(player)
         with self._lock:
-            while (level := self.get_player_permission_level(player, auto_add=False)) is not None:
-                self.get_permission_group_list(level).remove(player)
-            self.storage.save()
-        self.runtime.logger.mdebug('Removed QQ permission identity {}'.format(player))
+            candidate = self.storage.with_grant(player, level)
+            candidate.save()
+            self.storage = candidate
 
     def set_permission_level(self: Self, player: str, new_level: int | str | PermissionLevelItem) -> None:
         """Replace native permission entries for a validated identity.
@@ -247,11 +269,8 @@ class PermissionManager(NativePermissionManager):
         :param new_level: Replacement native numeric level, name or level item.
         :return: No return value.
         """
-        validate_key(player)
         level = self._level(new_level)
-        with self._lock:
-            self.remove_player(player)
-            self.add_player(player, level.name)
+        self._replace_grant(player, level)
         self.runtime.logger.info(self._PermissionManager__tr('set_permission_level.done', player, level.name))
 
     def set_default_permission_level(self: Self, level: int | str | PermissionLevelItem) -> None:
