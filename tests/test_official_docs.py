@@ -187,8 +187,11 @@ class DocsHistoryTests(unittest.TestCase):
     def git(self, *args, cwd):
         return subprocess.run(['git', '-c', 'core.quotepath=false', *args], cwd=cwd, capture_output=True, text=True, encoding='utf-8', check=True).stdout
 
-    def commit(self, output, complete=True):
+    def commit(self, output: Path, complete: bool = True) -> str | None:
         result = ExportResult(2, 2 if complete else 1, output, [] if complete else [{'url': 'x', 'error': 'boom'}])
+        result.written = {'a/页面.md', 'manifest.json', 'gone.md' if complete else 'new.md'}
+        if not complete:
+            result.removed = ['gone.md']
         return commit_history(output, result, 'https://bot.q.qq.com/wiki/develop/api-v2/')
 
     def test_history_target_needs_ignore_now_or_a_root_gitignore_to_prompt(self):
@@ -214,6 +217,63 @@ class DocsHistoryTests(unittest.TestCase):
         self.git('init', '-q', cwd=output)
         self.assertIsNone(unignored_parent_repository(output))
         check_history_target(output, can_ignore_later=False)
+
+    def test_git_preserves_user_files_and_staged_content(self) -> None:
+        output = self.root / 'docs'
+        output.mkdir()
+        self.git('init', '-q', cwd=output)
+        notes = output / 'notes.md'
+        notes.write_bytes(b'staged\n')
+        self.git('add', 'notes.md', cwd=output)
+        notes.write_bytes(b'unstaged\n')
+        (output / 'local.txt').write_bytes(b'local')
+        markup = '<main class="page"><div class="theme-default-content"><h1>Doc</h1><img src="data:image/png;base64,iVBORw0KGgo="></div></main>'
+        scope = DocumentScope()
+        with patch.object(HttpClient, 'text', return_value=(markup, scope.base_url)):
+            result = export_docs(output_dir=output)
+        commit_history(output, result, scope.base_url)
+        files = self.git('ls-tree', '-r', '--name-only', 'HEAD', cwd=output).splitlines()
+        self.assertEqual(set(files), result.written)
+        self.assertIn('index.md', files)
+        self.assertTrue(any(path.startswith('_assets/') for path in files))
+        self.assertEqual(self.git('show', ':notes.md', cwd=output), 'staged\n')
+        self.assertEqual(notes.read_bytes(), b'unstaged\n')
+        before = (output / '.git/index').read_bytes()
+        (output / 'manifest.json').write_bytes(b'{}\n')
+        self.assertIsNone(commit_history(output, result, scope.base_url))
+        self.assertEqual((output / '.git/index').read_bytes(), before)
+        self.assertEqual(self.git('rev-list', '--count', 'HEAD', cwd=output).strip(), '1')
+
+    def test_failed_commit_preserves_index_and_retries_new_page(self) -> None:
+        output = self.root / 'docs'
+        base_url = DocumentScope().base_url
+        markup = '<main class="page"><div class="theme-default-content"><h1>Doc</h1>{}</div></main>'
+        with patch.object(HttpClient, 'text', return_value=(markup.format(''), base_url)):
+            snapshot = commit_history(output, export_docs(output_dir=output), base_url)
+        self.assertEqual(snapshot, self.git('log', '-1', '--format=%h %s', cwd=output).strip())
+        head = self.git('rev-parse', 'HEAD', cwd=output)
+        # A pending merge is refused up front; a locked branch ref fails at publication.
+        blockers = (output / '.git/MERGE_HEAD', output / '.git' / (self.git('symbolic-ref', 'HEAD', cwd=output).strip() + '.lock'))
+        index = output / '.git/index'
+        updated = markup.format('<a href="new.html">New</a>')
+        with patch.object(HttpClient, 'text', side_effect=lambda url: (updated, url)):
+            for blocker in blockers:
+                with self.subTest(blocker=blocker.name):
+                    blocker.write_bytes(head.encode('ascii'))
+                    result = export_docs(output_dir=output)
+                    status = self.git('status', '--porcelain=v1', cwd=output)
+                    before = index.read_bytes()
+                    with self.assertRaises(RuntimeError):
+                        commit_history(output, result, base_url)
+                    self.assertEqual(index.read_bytes(), before)
+                    self.assertEqual(self.git('status', '--porcelain=v1', cwd=output), status)
+                    self.assertEqual(self.git('rev-parse', 'HEAD', cwd=output), head)
+                    blocker.unlink()
+            update = commit_history(output, export_docs(output_dir=output), base_url)
+        self.assertEqual(update, self.git('log', '-1', '--format=%h %s', cwd=output).strip())
+        self.assertIn('new.md', self.git('ls-tree', '--name-only', 'HEAD', cwd=output).splitlines())
+        self.assertIn('(+1 ~1 -0 pages)', self.git('log', '-1', '--format=%s', cwd=output))
+        self.assertEqual(self.git('status', '--porcelain=v1', cwd=output), '')
 
     def test_commits_only_page_or_image_changes(self):
         output = self.root / 'docs'
