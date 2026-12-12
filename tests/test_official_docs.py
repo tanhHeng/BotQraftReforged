@@ -1,11 +1,13 @@
 """Official docs export boundaries; no live network required."""
+import os
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from botqraft.official_docs.converter import extract_page, render_page
-from botqraft.official_docs.exporter import ExportResult, _prune_withdrawn
+from botqraft.official_docs.exporter import ExportResult, _prune_withdrawn, export_docs
 from botqraft.official_docs.history import add_ignore_entry, check_history_target, commit_history, unignored_parent_repository
 from botqraft.official_docs.discovery import bundle_routes
 from botqraft.official_docs.fetch import AssetStore, FetchError, HttpClient
@@ -52,6 +54,69 @@ class OfficialDocsTests(unittest.TestCase):
     def test_windows_reserved_and_forbidden_names_are_encoded(self):
         self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'con.html')), '%63on.md')
         self.assertEqual(str(self.scope.output_path(self.scope.base_url + 'a%3Fb.html')), 'a%3Fb.md')
+
+    def test_rejects_unsafe_page_paths(self) -> None:
+        for suffix in ('/extra.html', '%2Fextra.html', 'deep//extra.html', '%2e%2e/other.html',
+                       'deep/%5cother.html', '.GiT/config.html', 'deep./file.html', 'deep%20/file.html'):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                self.scope.output_path(self.scope.base_url + suffix)
+        self.assertEqual(str(self.scope.output_path('C%3A/aux.html')), 'C%3A/%61ux.md')
+
+    def test_external_paths_are_not_used_as_saved_images(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / 'outside.png'
+            outside.write_bytes(b'outside')
+            output = root / 'docs'
+            output.mkdir()
+            for path in (outside.as_posix(), '../outside.png', '..\\outside.png'):
+                self.assertIsNone(AssetStore(output, OfflineClient(), {'image': path}).fallback('image'))
+
+    def test_linked_directory_cannot_redirect_writes_or_cleanup(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'docs'
+            output.mkdir()
+            outside = root / 'outside'
+            outside.mkdir()
+            old = outside / 'old.md'
+            old.write_text(f'> Source: <{self.scope.base_url}old.html>\n', encoding='utf-8')
+            link = output / 'deep'
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError:
+                if os.name != 'nt':
+                    raise
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(outside)], check=True)
+            markup = ('<main class="page"><div class="theme-default-content"><h1>Doc</h1>'
+                      f'<a href="{self.scope.base_url}deep/new.html">New</a></div></main>')
+            with patch.object(HttpClient, 'text', side_effect=lambda url: (markup, url)):
+                export_docs(output_dir=root / 'safe')
+            self.assertIn('# Doc', (root / 'safe/deep/new.md').read_text(encoding='utf-8'))
+            with patch.object(HttpClient, 'text', side_effect=lambda url: (markup, url)), self.assertRaises(ValueError):
+                export_docs(output_dir=output)
+            self.assertFalse((outside / 'new.md').exists())
+            if link.is_symlink():
+                self.assertEqual(_prune_withdrawn(output, self.scope, set()), [])
+            else:
+                with self.assertRaises(ValueError):
+                    _prune_withdrawn(output, self.scope, set())
+            self.assertTrue(old.exists())
+
+    @unittest.skipUnless(os.name == 'posix', 'Windows does not allow colons in directory names')
+    def test_export_skips_nonportable_user_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            notes = Path(directory) / 'notes:2025' / 'old.md'
+            notes.parent.mkdir()
+            content = f'> Source: <{self.scope.base_url}old.html>\n'
+            notes.write_text(content, encoding='utf-8')
+            markup = ('<script src="app.js"></script><main class="page">'
+                      '<div class="theme-default-content"><h1>Doc</h1></div></main>')
+            script = 'const site={base:"/wiki/",pages:[{path:"/develop/api-v2/"}]}'
+            with patch.object(HttpClient, 'text', side_effect=[(markup, self.scope.base_url), (script, 'app.js')]):
+                result = export_docs(output_dir=directory)
+            self.assertTrue(result.complete)
+            self.assertEqual(notes.read_text(encoding='utf-8'), content)
 
     def test_links_and_original_heading_ids(self):
         output = self.render('<h1 id="_1-标题"><a class="header-anchor">#</a>标题</h1><a href="deep/page.html#参数">详情</a><a href="missing.html">未导出</a>')
