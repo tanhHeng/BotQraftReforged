@@ -119,6 +119,25 @@ class Logger(MCDReforgedLogger):
         super().set_debug_options({key: value for key, value in debug_options.items() if key != 'raw_response'})
 
 
+_SECRET_FIELDS = {
+    'access_token', 'auth_token', 'token', 'clientsecret', 'client_secret', 'secret',
+    'authorization', 'session_id', 'presigned_url', 'raw_url', 'preview_url',
+}
+_FIELD_VALUE = re.compile(
+    r'''(\b(?:''' + '|'.join(sorted(_SECRET_FIELDS)) + r''')["']?\s*[:=]\s*)'''
+    r'''(?:"((?:[^"\\]|\\.)*)"?|'((?:[^'\\]|\\.)*)'?|(?:(?:QQBot|Bearer|Basic)\s+)?[^\s,;"'\]}]+)''',
+    re.IGNORECASE,
+)
+_AUTH_VALUE = re.compile(r'''(\b(?:QQBot|Bearer)\s+)[^\s,;"'\]}]+''', re.IGNORECASE)
+_GATEWAY_URL = re.compile(r'''\bwss?:(?:\\?/){2}[^\s"'<>]+''', re.IGNORECASE)
+
+
+def _redact_field(match: re.Match[str]) -> str:
+    prefix, double, single = match.groups()
+    quote = '"' if double is not None else "'" if single is not None else ''
+    return prefix + quote + '<redacted>' + quote
+
+
 class SecretFilter(logging.Filter):
     def __init__(self: Self) -> None:
         """Create a thread-safe registry of credentials to redact.
@@ -126,7 +145,7 @@ class SecretFilter(logging.Filter):
         :return: No return value.
         """
         super().__init__()
-        self.secrets = set()
+        self.secrets: set[str] = set()
         self._lock = RLock()
 
     def add(self: Self, value: str | None) -> None:
@@ -144,11 +163,9 @@ class SecretFilter(logging.Filter):
             secrets = sorted(self.secrets, key=len, reverse=True)
         for secret in secrets:
             text = text.replace(secret, '<redacted>')
-        text = re.sub(r'(?i)((?:access_token|auth_token|clientSecret|secret|authorization)[\"\']?\s*[=:]\s*[\"\']?)[^\s,;\"\'\]}]+', r'\1<redacted>', text)
-        text = re.sub(r'(?i)(QQBot\s+|Bearer\s+)[^\s,;\"\']+', r'\1<redacted>', text)
-        # Presigned media URLs authorize uploads/downloads through their query string.
-        text = re.sub(r'(?i)((?:presigned_url|raw_url|preview_url)[\"\']?\s*[=:]\s*[\"\']?)[^\s,;\"\'\]}]+', r'\1<redacted>', text)
-        return text
+        text = _FIELD_VALUE.sub(_redact_field, text)
+        text = _AUTH_VALUE.sub(r'\1<redacted>', text)
+        return _GATEWAY_URL.sub('<redacted>', text)
 
     def sanitize_response(self: Self, body: str | bytes) -> str:
         """Redact sensitive JSON fields and credentials, escaping unsafe output characters.
@@ -165,16 +182,13 @@ class SecretFilter(logging.Filter):
 
         def redact(value: Any) -> Any:
             if isinstance(value, dict):
-                return {key: '<redacted>' if key.lower() in {
-                    'access_token', 'auth_token', 'token', 'clientsecret', 'client_secret',
-                    'secret', 'authorization', 'session_id', 'presigned_url', 'raw_url', 'preview_url',
-                } else redact(item) for key, item in value.items()}
+                return {key: '<redacted>' if key.lower() in _SECRET_FIELDS else redact(item)
+                        for key, item in value.items()}
             if isinstance(value, list):
                 return [redact(item) for item in value]
             if isinstance(value, str):
-                if value.startswith(('ws://', 'wss://')):
-                    return '<redacted>'
-                return self._sanitize(value)
+                # Gateway addresses may carry session tickets anywhere in the query, so hide them whole.
+                return '<redacted>' if value.lower().startswith(('ws://', 'wss://')) else self._sanitize(value)
             return value
 
         rendered = json.dumps(redact(data), ensure_ascii=False, separators=(',', ':'))
