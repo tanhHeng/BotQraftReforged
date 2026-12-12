@@ -1,13 +1,29 @@
 """Crawl boundary, canonical document URLs and a stable URL-to-file mapping."""
 from __future__ import annotations
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urljoin, urlsplit, urlunsplit
 
 from typing_extensions import Self
 
 DEFAULT_BASE_URL = 'https://bot.q.qq.com/wiki/develop/api-v2/'
 _WINDOWS_RESERVED = {'CON', 'PRN', 'AUX', 'NUL', *('COM{}'.format(i) for i in range(1, 10)), *('LPT{}'.format(i) for i in range(1, 10))}
+
+
+def export_path(root: Path, relative: PurePosixPath) -> Path:
+    """Resolve an export entry without following links or junctions into other trees.
+
+    :param root: Destination selected by the caller.
+    :param relative: Portable path below the destination.
+    :return: The entry under the original destination.
+    :raises ValueError: The entry redirects file operations or names Git metadata.
+    """
+    path = root / relative
+    if (not relative.parts or relative.anchor or any(part.lower() in {'.git', '..'} or '\\' in part or ':' in part
+                                                      for part in relative.parts)
+            or path.resolve() != root.resolve() / relative or path.is_symlink()):
+        raise ValueError('Unsafe export path: {}'.format(relative))
+    return path
 
 
 class DocumentScope:
@@ -42,7 +58,9 @@ class DocumentScope:
         path = unquote(parts.path)
         if not path.startswith(self.root_path):
             return None
-        if any(part in {'.', '..'} for part in path.split('/')):
+        relative = path[len(self.root_path):]
+        if ('\\' in relative or relative.startswith('/') or '//' in relative
+                or any(part and (part.endswith(('.', ' ')) or part.lower() == '.git') for part in relative.split('/'))):
             return None
         if path.endswith('index.html'):
             path = path[:-10]
@@ -69,7 +87,7 @@ class DocumentScope:
         for part in parts:
             # Percent-encode only characters Windows rejects, so Chinese names stay readable.
             encoded = ''.join('%{:02X}'.format(ord(char)) if char in '<>:"\\|?*%' or ord(char) < 32 else char for char in part)
-            if encoded.split('.', 1)[0].upper() in _WINDOWS_RESERVED:
+            if encoded.split('.', 1)[0].rstrip().upper() in _WINDOWS_RESERVED:
                 encoded = '%{:02X}'.format(ord(encoded[0])) + encoded[1:]
             safe_parts.append(encoded)
         return PurePosixPath(*safe_parts)

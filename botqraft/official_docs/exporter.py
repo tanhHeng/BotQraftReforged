@@ -6,7 +6,7 @@ import logging
 import re
 from collections import deque
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 from bs4 import BeautifulSoup
@@ -14,12 +14,11 @@ from typing_extensions import Self
 
 from botqraft.official_docs.converter import Page, extract_page, render_page
 from botqraft.official_docs.discovery import app_scripts, bundle_routes, page_links
-from botqraft.official_docs.fetch import AssetStore, FetchError, HttpClient
-from botqraft.official_docs.scope import DEFAULT_BASE_URL, DocumentScope
+from botqraft.official_docs.fetch import ASSET_PATH, AssetStore, FetchError, HttpClient
+from botqraft.official_docs.scope import DEFAULT_BASE_URL, DocumentScope, export_path
 
 logger = logging.getLogger(__name__)
 _SOURCE_LINE = re.compile(r'> Source: <(.+)>')
-_ASSET_NAME = re.compile(r'[0-9a-f]{64}\.[a-z]+')
 
 
 @dataclass
@@ -38,7 +37,17 @@ class ExportResult:
 
 
 def _exported_markdown(destination: Path) -> list[Path]:
-    return sorted(path for path in destination.rglob('*.md') if '.git' not in path.relative_to(destination).parts)
+    pages: list[Path] = []
+    pending = [destination]
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.name.lower() == '.git' or ':' in path.name or '\\' in path.name or path.is_symlink():
+                continue
+            if path.is_dir():
+                pending.append(export_path(destination, PurePosixPath(path.relative_to(destination))))
+            elif path.suffix == '.md' and path.is_file():
+                pages.append(path)
+    return sorted(pages)
 
 
 def _source_url(path: Path) -> str | None:
@@ -49,7 +58,8 @@ def _source_url(path: Path) -> str | None:
 
 def _previous_assets(destination: Path) -> dict[str, str]:
     try:
-        assets = json.loads((destination / 'manifest.json').read_text(encoding='utf-8')).get('assets', {})
+        manifest = export_path(destination, PurePosixPath('manifest.json'))
+        assets = json.loads(manifest.read_text(encoding='utf-8')).get('assets', {})
     except (OSError, ValueError, AttributeError):
         return {}
     return {url: path for url, path in assets.items() if isinstance(url, str) and isinstance(path, str)} if isinstance(assets, dict) else {}
@@ -68,13 +78,14 @@ def _prune_withdrawn(destination: Path, scope: DocumentScope, known: set[str]) -
             continue
         path.unlink()
         removed.append(path)
-    assets = destination / '_assets'
+    assets = export_path(destination, PurePosixPath('_assets'))
     if assets.is_dir():
         referenced = set()
         for path in _exported_markdown(destination):
             referenced.update(re.findall(r'_assets/([0-9a-f]{64}\.[a-z]+)', path.read_text(encoding='utf-8', errors='replace')))
         for asset in sorted(assets.iterdir()):
-            if asset.is_file() and _ASSET_NAME.fullmatch(asset.name) and asset.name not in referenced:
+            if (ASSET_PATH.fullmatch('_assets/' + asset.name) and not asset.is_symlink()
+                    and asset.is_file() and asset.name not in referenced):
                 asset.unlink()
                 removed.append(asset)
     for directory in sorted({parent for path in removed for parent in path.parents if destination in parent.parents}, key=lambda path: len(path.parts), reverse=True):
@@ -165,13 +176,13 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
     assets = AssetStore(destination, client, _previous_assets(destination))
     available = set(pages)
     for url in documents - available:
-        previous = destination.joinpath(*scope.output_path(url).parts)
+        previous = export_path(destination, scope.output_path(url))
         if previous.is_file() and _source_url(previous) == url:
             available.add(url)
     records: list[dict[str, str]] = []
     for url, page in sorted(pages.items()):
         relative = scope.output_path(url)
-        path = destination.joinpath(*relative.parts)
+        path = export_path(destination, relative)
         markdown = render_page(page, scope, available, assets, errors)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown, encoding='utf-8', newline='\n')
@@ -193,7 +204,8 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
         'redirects': dict(sorted(redirected.items())),
         'errors': errors,
     }
-    (destination / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
+    manifest_path = export_path(destination, PurePosixPath('manifest.json'))
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
     catalog = [
         '# QQ bot official documentation', '',
         '> Unofficial Markdown copy of the QQ bot documentation at <{}>, made by BotQraft for offline reference.'.format(scope.base_url),
@@ -206,5 +218,5 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
         title = record['title'].replace('\\', '\\\\').replace('[', r'\[').replace(']', r'\]')
         catalog.append('- [{}]({})'.format(title, quote(record['path'], safe='/-._~')))
     catalog.extend(['', 'See [manifest.json](manifest.json) for the page list, redirected links and errors.', ''])
-    (destination / 'README.md').write_text('\n'.join(catalog), encoding='utf-8', newline='\n')
+    export_path(destination, PurePosixPath('README.md')).write_text('\n'.join(catalog), encoding='utf-8', newline='\n')
     return result

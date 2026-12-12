@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import http.client
+import re
 import time
 import urllib.request
 from dataclasses import dataclass
@@ -13,6 +14,9 @@ from urllib.parse import unquote_to_bytes, urlsplit
 from typing_extensions import Self
 
 from botqraft.constants import core_constant
+from botqraft.official_docs.scope import export_path
+
+ASSET_PATH = re.compile(r'_assets/[0-9a-f]{64}\.[a-z]+')
 
 
 class FetchError(OSError):
@@ -88,10 +92,13 @@ class AssetStore:
         :return: Path relative to the output directory, or None when no saved copy exists.
         """
         path = self.previous.get(url)
-        if path is None or not self.output_dir.joinpath(*PurePosixPath(path).parts).is_file():
+        if path is None or not ASSET_PATH.fullmatch(path):
             return None
-        self.cache[url] = PurePosixPath(path)
-        return self.cache[url]
+        relative = PurePosixPath(path)
+        if not export_path(self.output_dir, relative).is_file():
+            return None
+        self.cache[url] = relative
+        return relative
 
     def save(self: Self, url: str) -> PurePosixPath:
         """Store an image under ``_assets/`` named by its SHA-256, downloading each URL once.
@@ -117,7 +124,7 @@ class AssetStore:
         if extension is None:
             raise ValueError('Response is not a supported image: {!r} ({})'.format(content_type, url))
         relative = PurePosixPath('_assets', hashlib.sha256(data).hexdigest() + extension)
-        destination = self.output_dir.joinpath(*relative.parts)
+        destination = export_path(self.output_dir, relative)
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_bytes(data)
         self.cache[url] = relative
