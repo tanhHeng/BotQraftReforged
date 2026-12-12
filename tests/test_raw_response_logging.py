@@ -3,12 +3,14 @@
 Credential absence in captured logs is checked by the network_factory teardown for every test.
 """
 import json
+from io import StringIO
+from pathlib import Path
 
 import pytest
 from aiohttp import web
 
 from botqraft.config import ConfigManager
-from botqraft.logging.logger import SecretFilter
+from botqraft.logging.logger import SecretFilter, create_logger
 from botqraft.network.exception import PlatformError
 from botqraft.runtime import Runtime
 
@@ -17,7 +19,7 @@ def test_nested_credentials_and_gateway_address_are_redacted():
     filter_ = SecretFilter()
     body = {'access_token': 'new-token-before-cache', 'nested': [{'token': 'nested-token',
             'session_id': 'private-session', 'clientSecret': 'private-secret'}],
-            'url': 'wss://gateway.example/ws?ticket=private-ticket',
+            'url': "wss://gateway.example/ws?x=a'b&ticket=private-ticket",
             'd': {'content': ' /echo exact  spaces ', 'message_scene': {
                 'ext': ['auth_token=private-event-token', 'msg_idx=reference-index']}}}
     rendered = filter_.sanitize_response(json.dumps(body))
@@ -29,6 +31,7 @@ def test_nested_credentials_and_gateway_address_are_redacted():
         assert private not in rendered
     assert redacted['access_token'] == '<redacted>'
     assert body['access_token'] == 'new-token-before-cache'
+    assert redacted['url'] == '<redacted>'
 
 
 def test_non_json_and_control_characters_are_safe():
@@ -40,6 +43,34 @@ def test_non_json_and_control_characters_are_safe():
     assert '\x1b' not in rendered
     assert len(rendered.splitlines()) == 1
     assert 'failed\n' in json.loads(rendered)
+
+
+@pytest.mark.parametrize('fragment', [
+    'token=private-token client_secret=private-secret session_id=private-session',
+    'Authorization: QQBot private-auth', 'authorization=Bearer private-auth', 'auth Bearer\nprivate-auth',
+    'authorization:Bearer\r\nprivate-auth',
+    'Authorization: Basic private-auth', 'gateway wss://example.invalid/ws?ticket=private-ticket',
+    r'gateway ws:\/\/example.invalid\/private-ticket',
+    '{"session_id":"private-session","clientSecret":"private secret',
+    '{"token":"private-token","authorization":"Bearer private-auth',
+    'raw_url=https://example.invalid/?signature=private-url',
+])
+def test_uncached_diagnostics_reach_both_handlers_safely(fragment: str, tmp_path: Path) -> None:
+    logger = create_logger(log_directory=tmp_path, debug=True)
+    console = StringIO()
+    logger.console_handler.setStream(console)
+    body = ' /echo  keep   spaces  ' + fragment
+    try:
+        rendered = logger.secret_filter.sanitize_response(body)
+        assert 'private' not in rendered
+        logger.debug('raw %s', rendered)
+        logger.warning('plain %s', body)
+    finally:
+        logger.unset_file()
+    for output in (console.getvalue(), (tmp_path / 'botqraft.log').read_text(encoding='utf-8')):
+        assert output.count(' /echo  keep   spaces  ') == 2
+        assert 'private' not in output and 'example.invalid' not in output
+        assert '<redacted>' in output
 
 
 @pytest.mark.parametrize('value', ['true', 1, None])
