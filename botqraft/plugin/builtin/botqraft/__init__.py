@@ -1,6 +1,5 @@
 """Built-in administration commands using native MCDR nodes."""
 from datetime import datetime, timezone
-from copy import deepcopy
 from functools import partial
 from pathlib import Path
 from mcdreforged.utils.string_utils import clean_minecraft_color_code
@@ -108,55 +107,47 @@ def register(server: QQPluginServerInterface) -> Literal:
     diagnose.then(Literal('time').runs(diagnose_time))
     root.then(diagnose)
 
-    def choose_target(src: QQCommandSource | ConsoleSource, target: str | None = None) -> User:
-        """Resolve an explicit, mentioned or invoking permission target.
-        
-        :param src: Invoking QQ or console source.
-        :param target: Explicit user identifier, or None to use a mention or invoking user.
-        :return: Independent target user with appropriate conversation scope.
-        """
-        mentions = src.message_data.mentions or [] if isinstance(src, QQCommandSource) else []
-        if target and mentions or len(mentions) > 1:
-            raise ValueError(tr(src, 'permission.ambiguity'))
-        if mentions:
-            user = deepcopy(mentions[0])
-            user.scene, user.group_openid = src.scene, src.conversation if src.scene == 'group' else None
-            return user
-        if target:
-            if isinstance(src, QQCommandSource) and src.scene == 'group':
-                return User(id=target, scene='group', group_openid=src.conversation)
-            known = runtime.users.get_user(target, scene='c2c')
-            if known is None:
-                raise ValueError(tr(src, 'permission.unknown_user'))
-            return known
-        if isinstance(src, QQCommandSource):
-            return deepcopy(src.user)
-        raise ValueError('Console commands require a known user ID')
-
-    def permission_action(src: QQCommandSource | ConsoleSource, ctx: CommandContext | dict[str, Any], action: str) -> None:
-        """Apply a permission command with its explicit scope.
-        
-        :param src: Invoking QQ or console source.
-        :param ctx: Parsed permission arguments and scope flags.
-        :param action: Permission operation to perform.
-        :return: No value is returned.
-        """
-        try:
-            target = choose_target(src, ctx.get('target'))
-            group_id = ctx.get('group_id')
-            c2c = ctx.get('c2c', False)
-            global_scope = ctx.get('global_scope', False)
-            if sum([group_id is not None, c2c, global_scope]) > 1:
-                raise ValueError(tr(src, 'permission.scope_conflict'))
-            if isinstance(src, ConsoleSource) and not any([group_id is not None, c2c, global_scope]):
+    def choose_target(src: QQCommandSource | ConsoleSource, target: str | None, *,
+                      group_ids: list[str], c2c: bool, global_scope: bool) -> User:
+        scope_count = len(set(group_ids)) + c2c + global_scope
+        if scope_count > 1:
+            raise ValueError(tr(src, 'permission.scope_conflict'))
+        group_id = group_ids[0] if group_ids else None
+        role = None
+        if isinstance(src, ConsoleSource):
+            if not scope_count:
                 raise ValueError('Console commands require --group, --c2c or -g')
-            if group_id is not None:
-                target.scene, target.group_openid = 'group', group_id
-            elif c2c:
-                known = runtime.users.get_user(target.require_identity(), scene='c2c')
-                if known is None:
-                    raise ValueError(tr(src, 'permission.unknown_user'))
-                target = known
+            if not target:
+                raise ValueError('Console commands require a user ID')
+        else:
+            mentions = src.message_data.mentions or []
+            if (target and mentions) or len(mentions) > 1:
+                raise ValueError(tr(src, 'permission.ambiguity'))
+            if not scope_count and src.scene == 'group':
+                group_id = src.conversation
+            if not target:
+                if not mentions and src.scene == 'c2c' and group_id is None and not global_scope:
+                    return src.user
+                user = mentions[0] if mentions else src.user
+                target = user.require_identity()
+                if src.scene == 'group' and group_id == src.conversation:
+                    role = user.member_role
+        if global_scope:
+            return User(id=target)
+        if group_id is not None:
+            return User(id=target, scene='group', group_openid=group_id, member_role=role)
+        known = runtime.users.get_user(target)
+        if known is None:
+            raise ValueError(tr(src, 'permission.unknown_user'))
+        return known
+
+    def permission_action(src: QQCommandSource | ConsoleSource, ctx: CommandContext, *, action: str) -> None:
+        # Redirects can match flags on either side of the target. requires() only sees a context copy.
+        c2c = any(isinstance(node, Literal) and '--c2c' in node.literals for node in ctx.node_path)
+        global_scope = any(isinstance(node, Literal) and '--global' in node.literals for node in ctx.node_path)
+        try:
+            target = choose_target(src, ctx.get('target'), group_ids=ctx.get('group_id', []),
+                                   c2c=c2c, global_scope=global_scope)
             if action == 'set':
                 level = PermissionLevel.from_value(ctx['level'])
                 manager.set_permission(target, level, global_scope=global_scope)
@@ -180,19 +171,11 @@ def register(server: QQPluginServerInterface) -> Literal:
         :param action: Permission operation to perform.
         :return: The operation node with scope branches registered.
         """
-        node.runs(lambda src, ctx: permission_action(src, ctx, action))
-        def flagged(flag: str | set[str], field: str) -> Literal:
-            """Build a permission scope flag that redirects to its operation.
-            
-            :param flag: Literal flag or aliases.
-            :param field: Context field marked by the flag.
-            :return: Flag node redirecting to the operation.
-            """
-            return Literal(flag).requires(lambda src, ctx: (ctx.__setitem__(field, True), True)[1]).redirects(node)
-        node.then(flagged({'-g', '--global'}, 'global_scope'))
-        node.then(flagged('--c2c', 'c2c'))
+        node.runs(partial(permission_action, action=action))
+        node.then(Literal({'-g', '--global'}).redirects(node))
+        node.then(Literal('--c2c').redirects(node))
         group = Literal('--group')
-        group.then(Text('group_id').redirects(node))
+        group.then(Text('group_id', accumulate=True).redirects(node))
         node.then(group)
         return node
 
@@ -210,16 +193,13 @@ def register(server: QQPluginServerInterface) -> Literal:
     perm.then(Literal('list').runs(lambda src: list_permission(src, {})).then(Text('level').runs(list_permission)))
     for action, aliases in [('set', {'set'}), ('query', {'query', 'q'}), ('remove', {'remove', 'rm'})]:
         branch = Literal(aliases)
-        if action == 'query':
-            scopes(branch, action)
-        elif action == 'remove':
-            scopes(branch, action)
         if action == 'set':
             branch.then(scopes(Text('level'), action))
             target_node = Text('target')
             target_node.then(scopes(Text('level'), action))
             branch.then(target_node)
         else:
+            scopes(branch, action)
             branch.then(scopes(Text('target'), action))
         perm.then(branch)
     root.then(perm)
