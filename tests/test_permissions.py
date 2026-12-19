@@ -98,7 +98,6 @@ def test_console_requires_unambiguous_scope_and_known_private_route(runtime: Run
     with patch.object(runtime.users, 'get_user', side_effect=AssertionError('unexpected lookup')):
         for flags in ('--c2c --group room', '--global --c2c', '--group room -g'):
             assert console(runtime, 'set member 2 ' + flags) == tr('botqraft.permission.scope_conflict', language=language)
-        assert '--group' in console(runtime, 'query member')
     assert not any(runtime.permission_manager.get_permission_group_list(i) for i in range(5))
 
 
@@ -127,6 +126,14 @@ def test_console_scope_before_target(runtime: Runtime) -> None:
     assert reload_permissions(runtime).get_player_permission_level('global:member', auto_add=False) is None
     console(runtime, 'set member 3 --group room --group room')
     assert '3' in console(runtime, 'query --group room member --group room')
+
+
+def test_console_requires_scope_and_user_in_preferred_language(runtime: Runtime) -> None:
+    tr = runtime.translation_manager.tr
+    for language in ('en_us', 'zh_cn'):
+        runtime.execute_console('/botqraft pref language set ' + language).result(timeout=5)
+        assert console(runtime, 'query member') == tr('botqraft.permission.console_scope_required', language=language)
+        assert console(runtime, 'query -g') == tr('botqraft.permission.console_user_required', language=language)
 
 
 @pytest.mark.parametrize('flag', ['', ' --c2c'])
