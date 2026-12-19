@@ -10,7 +10,6 @@ from ruamel.yaml import YAML
 from botqraft.bootstrap import initialize_environment
 from botqraft.runtime import Runtime
 from botqraft.runtime_args import RuntimeArgs
-from botqraft.state import RuntimeState
 
 from .checks import LogCapture, assert_no_leaks, assert_no_new_threads, assert_no_violations, capture_raw
 from .fake_platform import FakeQQPlatform
@@ -51,9 +50,7 @@ class Bot:
             return
         self._stopped = True
         try:
-            # A failed start has already stopped itself; stopping twice would rerun shutdown hooks.
-            if self.runtime.state not in (RuntimeState.STOPPED, RuntimeState.FAILED):
-                await asyncio.to_thread(self.runtime.stop, interrupted=True)
+            await asyncio.to_thread(self.runtime.stop, interrupted=True)
         finally:
             self.runtime.logger.removeHandler(self._capture)
             self.runtime.logger.removeHandler(self._raw)

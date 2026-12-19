@@ -24,7 +24,8 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """
         self.runtime = runtime
         TaskExecutorBase.__init__(self, runtime.logger)
-        self._AsyncTaskExecutor__start_ok_event = threading.Event()
+        self._ready = threading.Event()
+        self._startup_error: BaseException | None = None
         self._AsyncTaskExecutor__stop_flag = False
         self._AsyncTaskExecutor__event_loop = None
         self._AsyncTaskExecutor__stop_event = None
@@ -97,8 +98,22 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         
         :return: Started executor thread.
         """
-        TaskExecutorBase.start(self)
-        self._AsyncTaskExecutor__start_ok_event.wait()
+        try:
+            TaskExecutorBase.start(self)
+            self._ready.wait()
+        except KeyboardInterrupt:
+            with self._future_lock:
+                if self._ready.is_set() and self._startup_error is None:
+                    self.stop()
+                else:
+                    self._AsyncTaskExecutor__stop_flag = True
+            # An interrupt can land before the native start records the thread; its loop then sees the stop flag.
+            if self._executor_thread is not None:
+                self.join(timeout=10)
+            raise
+        if self._startup_error is not None:
+            self.join(timeout=10)
+            raise self._startup_error
         return self.get_thread()
 
     def stop(self: Self) -> None:
@@ -117,13 +132,21 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         
         :return: No return value.
         """
-        asyncio.run(self.__async_loop())
+        try:
+            # Create the loop before constructing the coroutine so failed setup leaves nothing to await.
+            with asyncio.Runner(loop_factory=asyncio.events.new_event_loop) as runner:
+                asyncio.events.set_event_loop(runner.get_loop())
+                runner.run(self.__async_loop())
+        except BaseException as error:
+            if self._ready.is_set():
+                raise
+            self._startup_error = error
+            self._ready.set()
 
     async def __async_loop(self: Self) -> None:
         self._AsyncTaskExecutor__event_loop = asyncio.get_event_loop()
         self._AsyncTaskExecutor__stop_event = asyncio.Event()
         self._AsyncTaskExecutor__submitted_tasks = asyncio.Queue()
-        self._AsyncTaskExecutor__start_ok_event.set()
         sentinel = object()
         async def task_awaiter() -> None:
             while True:
@@ -133,6 +156,10 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
                 except asyncio.CancelledError: pass
                 except Exception: self.logger.exception('async task await error')
         task_awaiter_task = asyncio.create_task(task_awaiter())
+        with self._future_lock:
+            self._ready.set()
+            if self._AsyncTaskExecutor__stop_flag:
+                return
         await self._AsyncTaskExecutor__stop_event.wait()
         self._AsyncTaskExecutor__submitted_tasks.put_nowait(sentinel)
         await task_awaiter_task

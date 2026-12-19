@@ -50,7 +50,8 @@ class Runtime:
         self._stop_lock = threading.RLock()
         self._config_callbacks = []
         self._initialized = False
-        self._local_started = False
+        self._sync_started = False
+        self._async_started = False
         self._network_started = False
         self._was_ready = False
         self._callbacks_ready = False
@@ -245,7 +246,7 @@ class Runtime:
         
         :return: No return value.
         """
-        if self._local_started or self.is_stopping():
+        if self._sync_started or self.is_stopping():
             raise RuntimeError('Runtime cannot be started twice')
         self.initialize_local()
         self.state = RuntimeState.STARTING
@@ -254,8 +255,9 @@ class Runtime:
             raise RuntimeError('Only one Runtime may run in this process')
         ServerInterfaceMixin._instance = self.server_interface
         self.sync_task_executor.start()
+        self._sync_started = True
         self.async_task_executor.start()
-        self._local_started = True
+        self._async_started = True
         self.state = RuntimeState.PLUGIN_LOADING
         self.plugin_manager.register_builtin_plugins()
         self.plugin_manager.load_all_plugins().result()
@@ -294,15 +296,19 @@ class Runtime:
             from botqraft.plugin.plugin_event import PluginEvents
             self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_START, ())
             self.logger.info('BotQraft READY')
-        except BaseException:
-            self.state = RuntimeState.FAILED
+        except KeyboardInterrupt:
             self.stop(interrupted=True)
+            raise
+        except BaseException:
+            self._shutdown(interrupted=True, failed=True)
             raise
 
     def run(self: Self) -> None:
         """Run the selected deployment action or serve until shutdown is requested.
         
         :return: No return value.
+        :raises RuntimeError: If the gateway enters an unrecoverable state.
+        :raises KeyboardInterrupt: After interrupted shutdown on the main thread.
         """
         if self.args.generate_default_only:
             from botqraft.bootstrap import generate_default
@@ -312,20 +318,30 @@ class Runtime:
             from botqraft.bootstrap import initialize_environment
             initialize_environment(self.args)
             return
+        failed = interrupted = False
         try:
             self.start()
             from botqraft.executor.console_handler import ConsoleHandler
+            from botqraft.network.gateway_client import GatewayState
             self.console_handler = ConsoleHandler(self)
             if not self.config.disable_console_thread:
                 self.console_handler.start()
-            while not self._exit_requested.wait(0.2):
-                if self.gateway.state.name == 'FAILED':
+            while True:
+                exiting = self._exit_requested.wait(0.2)
+                if self.gateway.state is GatewayState.FAILED:
+                    failed = True
                     raise RuntimeError('Gateway entered an unrecoverable state')
+                if exiting:
+                    break
         except KeyboardInterrupt:
-            self.exit()
-            self.stop(interrupted=True)
+            interrupted = True
+            raise
         finally:
-            self.stop()
+            if failed:
+                self._shutdown(interrupted=False, failed=True)
+            else:
+                # Waits on the shutdown lock if another thread is already stopping the runtime.
+                self.stop(interrupted=interrupted)
 
     def execute_console(self: Self, command: str) -> Future[None]:
         """Submit a console command to the synchronous executor.
@@ -344,12 +360,15 @@ class Runtime:
         :param interrupted: Whether to use the shorter interrupted-shutdown deadline.
         :return: No return value.
         """
+        self._shutdown(interrupted=interrupted, failed=False)
+
+    def _shutdown(self: Self, *, interrupted: bool, failed: bool) -> None:
         with self._stop_lock:
-            if self._local_started and (self.sync_task_executor.is_on_thread() or self.async_task_executor.is_on_thread()):
-                raise RuntimeError('Use server.exit() from plugin executor threads; stop() cannot wait for itself')
-            if self.state is RuntimeState.STOPPED:
+            if self.state in (RuntimeState.STOPPED, RuntimeState.FAILED):
                 return
-            failed = self.state is RuntimeState.FAILED
+            if (self._sync_started and self.sync_task_executor.is_on_thread()
+                    or self._async_started and self.async_task_executor.is_on_thread()):
+                raise RuntimeError('Use server.exit() from plugin executor threads; stop() cannot wait for itself')
             self.state = RuntimeState.STOPPING
             self._exit_requested.set()
             if hasattr(self, 'console_handler'):
@@ -362,7 +381,7 @@ class Runtime:
             if hasattr(self, 'sender'):
                 self.sender.close()
             deadline = time.monotonic() + (10 if interrupted else 600)
-            if self._local_started:
+            if self._async_started:
                 from botqraft.plugin.plugin_event import PluginEvents
                 if self._was_ready:
                     self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_STOP, ())
@@ -374,6 +393,7 @@ class Runtime:
                     except TimeoutError as error:
                         report_error(error, self.logger, 'plugin shutdown deadline')
                         break
+            if self._sync_started:
                 self.sync_task_executor.soft_stop()
                 for elapsed in range(10 if interrupted else 600):
                     remaining = max(0, deadline - time.monotonic())
@@ -393,12 +413,9 @@ class Runtime:
                     self.sync_task_executor.finish_pending(error)
                     self.plugin_manager.finish_pending(error)
                     report_error(error, self.logger, 'Runtime shutdown')
-                self.async_task_executor.stop()
-                self.async_task_executor.join(timeout=max(0, deadline - time.monotonic()))
-                if self.async_task_executor.get_thread().is_alive():
-                    self.async_task_executor.finish_pending(TimeoutError('Async shutdown deadline exceeded'))
-                    self.logger.warning('Async executor exceeded shutdown deadline')
-                self._local_started = False
+                self._sync_started = False
+            if self._async_started:
+                self._stop_async(deadline)
             if self._network_started:
                 try:
                     self.network_loop.submit(self._close_network(), operation='network stop').result(timeout=self.config.http.timeout + 15)
@@ -411,6 +428,14 @@ class Runtime:
             if ServerInterfaceMixin._instance is getattr(self, 'server_interface', None):
                 ServerInterfaceMixin._instance = None
             self.state = RuntimeState.FAILED if failed else RuntimeState.STOPPED
+
+    def _stop_async(self: Self, deadline: float) -> None:
+        self.async_task_executor.stop()
+        self.async_task_executor.join(timeout=max(0, deadline - time.monotonic()))
+        if self.async_task_executor.get_thread().is_alive():
+            self.async_task_executor.finish_pending(TimeoutError('Async shutdown deadline exceeded'))
+            self.logger.warning('Async executor exceeded shutdown deadline')
+        self._async_started = False
 
     async def _close_network(self: Self) -> None:
         await self.gateway.close()

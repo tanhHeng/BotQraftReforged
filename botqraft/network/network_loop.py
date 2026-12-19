@@ -27,6 +27,7 @@ class NetworkLoop:
         self._loop = None
         self._thread = None
         self._ready = Event()
+        self._startup_error: BaseException | None = None
         self._lock = RLock()
         self._accepting = False
         self._stopped = False
@@ -41,28 +42,55 @@ class NetworkLoop:
             if self._thread is not None or self._stopped:
                 raise RuntimeError('NetworkLoop may be started only once')
             self._thread = Thread(target=self._run, name='Network', daemon=True)
+        try:
             self._thread.start()
-        self._ready.wait()
-        if not self._accepting:
-            raise RuntimeError('Network loop failed to start')
+            self._ready.wait()
+        except KeyboardInterrupt:
+            with self._lock:
+                self._stopped = True
+                if self._accepting:
+                    self._loop.call_soon_threadsafe(self._loop.stop)
+            if self._thread.ident is not None:
+                self._thread.join(timeout=10)
+            raise
+        if self._startup_error is not None:
+            self._thread.join(timeout=10)
+            raise self._startup_error
 
     def _run(self: Self) -> None:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        with self._lock:
-            self._loop = loop
-            self._accepting = True
-            self._ready.set()
+        def started() -> None:
+            with self._lock:
+                if self._stopped:
+                    loop.stop()
+                    return
+                self._loop = loop
+                self._accepting = True
+                self._ready.set()
+
+        loop = None
         try:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            loop.call_soon(started)
             loop.run_forever()
+        except BaseException as error:
+            if self._ready.is_set():
+                raise
+            self._startup_error = error
+            self._stopped = True
+            self._ready.set()
         finally:
-            tasks = asyncio.all_tasks(loop)
-            for task in tasks:
-                task.cancel()
-            if tasks:
-                loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
-            loop.run_until_complete(loop.shutdown_asyncgens())
-            loop.close()
+            if loop is not None:
+                try:
+                    if self._startup_error is None:
+                        tasks = asyncio.all_tasks(loop)
+                        for task in tasks:
+                            task.cancel()
+                        if tasks:
+                            loop.run_until_complete(asyncio.gather(*tasks, return_exceptions=True))
+                        loop.run_until_complete(loop.shutdown_asyncgens())
+                finally:
+                    loop.close()
             with self._lock:
                 self._stopped = True
                 self._accepting = False
