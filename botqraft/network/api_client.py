@@ -207,8 +207,6 @@ class ApiClient:
                         cls = ResultUnknownError if modifying else PlatformError
                         raise cls(reason, **evidence)
                 return data
-        except (PlatformError, ResultUnknownError):
-            raise
         except asyncio.CancelledError:
             if modifying and context.sent and not propagate_cancel:
                 raise ResultUnknownError(operation + ' interrupted after request headers were sent',
@@ -307,8 +305,6 @@ class ApiClient:
                 await response.read()
                 if not 200 <= status < 300:
                     raise PlatformError(operation + ' rejected', category=_category(status, None, False), http_code=status)
-        except PlatformError:
-            raise
         # A presigned PUT cannot create a message, so cancellation stays cancellation instead of an unknown result.
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
             cls = ResultUnknownError if context.sent else NetworkError

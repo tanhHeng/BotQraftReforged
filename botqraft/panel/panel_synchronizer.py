@@ -296,8 +296,6 @@ class PanelSynchronizer:
                 self._status[scope] = replace(status, state=PanelState.SYNCING, next_sync_at=None)
             try:
                 await api.modify_panel(status.panel_id, self._payload(desired))
-            except asyncio.CancelledError:
-                raise
             except Exception as error:
                 self._failure(scope, error)
                 report_error(error, self.runtime.logger, f'panel {scope} synchronization')
