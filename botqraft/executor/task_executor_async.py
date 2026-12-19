@@ -29,8 +29,8 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         self._AsyncTaskExecutor__stop_flag = False
         self._AsyncTaskExecutor__event_loop = None
         self._AsyncTaskExecutor__stop_event = None
-        self._AsyncTaskExecutor__submitted_tasks = None
-        self._task_futures = {}
+        # Live tasks only: completed tasks leave the set at once so their results are not retained.
+        self._tasks: set[asyncio.Task[Any]] = set()
         self._future_lock = threading.RLock()
         self._delivered_futures = set()
         self.set_name('AsyncTaskExecutor')
@@ -69,20 +69,19 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
             future.cancel()
             return future
         def task_done_callback(task: asyncio.Task[T]) -> None:
+            self._tasks.discard(task)
             if task.cancelled(): future.cancel()
             else:
                 error = task.exception()
                 complete_future(future, self.logger, operation, error=error, result=None if error else task.result())
-            self._task_futures.pop(task, None)
         def create_task() -> None:
             if self._AsyncTaskExecutor__stop_flag:
                 if hasattr(coro, 'close'): coro.close()
                 future.cancel(); return
             task = self._AsyncTaskExecutor__event_loop.create_task(coro)
-            self._task_futures[task] = future
+            self._tasks.add(task)
             task.add_done_callback(task_done_callback)
             setattr(task, '_mcdr_running_plugin', plugin)
-            self._AsyncTaskExecutor__submitted_tasks.put_nowait(task)
         self.call_soon_threadsafe(create_task)
         return future
 
@@ -147,24 +146,14 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
     async def __async_loop(self: Self) -> None:
         self._AsyncTaskExecutor__event_loop = asyncio.get_event_loop()
         self._AsyncTaskExecutor__stop_event = asyncio.Event()
-        self._AsyncTaskExecutor__submitted_tasks = asyncio.Queue()
-        sentinel = object()
-        async def task_awaiter() -> None:
-            while True:
-                task = await self._AsyncTaskExecutor__submitted_tasks.get()
-                if task is sentinel: break
-                try: await task
-                except asyncio.CancelledError: pass
-                # The task's future reports the failure.
-                except Exception: pass
-        task_awaiter_task = asyncio.create_task(task_awaiter())
         with self._future_lock:
             self._ready.set()
             if self._AsyncTaskExecutor__stop_flag:
                 return
         await self._AsyncTaskExecutor__stop_event.wait()
-        self._AsyncTaskExecutor__submitted_tasks.put_nowait(sentinel)
-        await task_awaiter_task
+        # create_task cancels work submitted after the stop flag, so this snapshot is complete.
+        if self._tasks:
+            await asyncio.wait(tuple(self._tasks))
 
     def _discard_future(self: Self, future: Future[Any]) -> None:
         with self._future_lock:
@@ -185,7 +174,7 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
                 complete_future(future, self.logger, 'async shutdown', error=error)
         loop = self._AsyncTaskExecutor__event_loop
         if loop is not None and not loop.is_closed():
-            loop.call_soon_threadsafe(lambda: [task.cancel() for task in tuple(self._task_futures)])
+            loop.call_soon_threadsafe(lambda: [task.cancel() for task in tuple(self._tasks)])
 
     def finalize_shutdown(self: Self, error: BaseException | None = None) -> None:
         """Finish pending futures and request asynchronous shutdown.
