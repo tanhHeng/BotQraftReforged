@@ -66,33 +66,35 @@ def _previous_assets(destination: Path) -> dict[str, str]:
     return {url: path for url, path in assets.items() if isinstance(url, str) and isinstance(path, str)} if isinstance(assets, dict) else {}
 
 
-def _prune_withdrawn(destination: Path, scope: DocumentScope, known: set[str]) -> list[str]:
-    """Delete exported pages the site no longer lists, then images no page references.
+def _prune_withdrawn(destination: Path, scope: DocumentScope, known: set[str] | None) -> tuple[list[str], set[str]]:
+    """Collect referenced saved images, pruning only when the route table is complete.
 
     Only files this exporter wrote are touched: pages are recognized by their source line, images by their hash name.
     Pages that were discovered but failed this time are kept, so a network error never looks like a withdrawal.
     """
     removed: list[Path] = []
-    for path in _exported_markdown(destination):
-        url = _source_url(path)
-        if url is None or scope.canonical(url) != url or url in known:
-            continue
-        path.unlink()
-        removed.append(path)
+    referenced: set[str] = set()
     assets = export_path(destination, PurePosixPath('_assets'))
-    if assets.is_dir():
-        referenced = set()
-        for path in _exported_markdown(destination):
-            referenced.update(re.findall(r'_assets/([0-9a-f]{64}\.[a-z]+)', path.read_text(encoding='utf-8', errors='replace')))
+    has_assets = assets.is_dir()
+    for path in _exported_markdown(destination):
+        if known is not None:
+            url = _source_url(path)
+            if url is not None and scope.canonical(url) == url and url not in known:
+                path.unlink()
+                removed.append(path)
+                continue
+        referenced.update(ASSET_PATH.findall(path.read_text(encoding='utf-8', errors='replace')))
+    if has_assets and known is not None:
         for asset in sorted(assets.iterdir()):
-            if (ASSET_PATH.fullmatch('_assets/' + asset.name) and not asset.is_symlink()
-                    and asset.is_file() and asset.name not in referenced):
+            relative = '_assets/' + asset.name
+            if (ASSET_PATH.fullmatch(relative) and not asset.is_symlink()
+                    and asset.is_file() and relative not in referenced):
                 asset.unlink()
                 removed.append(asset)
     for directory in sorted({parent for path in removed for parent in path.parents if destination in parent.parents}, key=lambda path: len(path.parts), reverse=True):
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
-    return [path.relative_to(destination).as_posix() for path in removed]
+    return [path.relative_to(destination).as_posix() for path in removed], referenced
 
 
 def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_docs', *, timeout: float = 30, delay: float = 0.1) -> ExportResult:
@@ -190,13 +192,18 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
         records.append({'url': url, 'title': page.title, 'path': relative.as_posix()})
         logger.info('Saved %s', relative)
 
-    removed = _prune_withdrawn(destination, scope, documents) if routes_complete else []
+    if routes_complete or assets.previous:
+        removed, saved = _prune_withdrawn(destination, scope, documents if routes_complete else None)
+    else:
+        removed, saved = [], set()
     for path in removed:
         logger.info('Removed %s', path)
     result = ExportResult(len(documents), len(records), destination, errors, removed, redirected)
     result.written.update(record['path'] for record in records)
     result.written.update(path.as_posix() for path in assets.cache.values())
     result.written.update(('README.md', 'manifest.json'))
+    mappings = {url: path for url, path in assets.previous.items() if path in saved and not url.startswith('data:')}
+    mappings.update((url, path.as_posix()) for url, path in assets.cache.items() if not url.startswith('data:'))
     manifest = {
         'base_url': scope.base_url,
         'route_count': route_count,
@@ -204,7 +211,7 @@ def export_docs(base_url: str = DEFAULT_BASE_URL, output_dir: str | Path = 'qq_d
         'exported': result.exported,
         'complete': result.complete,
         'pages': records,
-        'assets': {url: path.as_posix() for url, path in sorted(assets.cache.items()) if not url.startswith('data:')},
+        'assets': dict(sorted(mappings.items())),
         'redirects': dict(sorted(redirected.items())),
         'errors': errors,
     }

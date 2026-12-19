@@ -97,7 +97,7 @@ class OfficialDocsTests(unittest.TestCase):
                 export_docs(output_dir=output)
             self.assertFalse((outside / 'new.md').exists())
             if link.is_symlink():
-                self.assertEqual(_prune_withdrawn(output, self.scope, set()), [])
+                self.assertEqual(_prune_withdrawn(output, self.scope, set()), ([], set()))
             else:
                 with self.assertRaises(ValueError):
                     _prune_withdrawn(output, self.scope, set())
@@ -154,7 +154,7 @@ class OfficialDocsTests(unittest.TestCase):
             (root / 'old').mkdir()
             (root / 'old' / 'gone.md').write_text('> Source: <{}>\n'.format(withdrawn_url), encoding='utf-8')
             (root / 'notes.md').write_text('# My notes\n', encoding='utf-8')
-            removed = _prune_withdrawn(root, self.scope, {self.scope.base_url, kept_url, failed_url})
+            removed, _ = _prune_withdrawn(root, self.scope, {self.scope.base_url, kept_url, failed_url})
             self.assertEqual(sorted(removed), ['_assets/' + orphan, 'old/gone.md'])
             self.assertFalse((root / 'old').exists())
             for name in ('kept.md', 'failed.md', 'notes.md', '_assets/' + used, '_assets/logo.png'):
