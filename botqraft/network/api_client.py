@@ -449,7 +449,7 @@ class ApiClient:
             history.append(time.monotonic())  # Failures consume exactly the same slot.
 
     @staticmethod
-    def _validate_panel_page(data: dict[str, Any], scope: str) -> str | None:
+    def _validate_panel_page(data: dict[str, Any], scope: str, seen: set[str]) -> str | None:
         if not isinstance(data.get('records'), list):
             return 'invalid panel records'
         for record in data['records']:
@@ -459,6 +459,8 @@ class ApiClient:
         next_cursor = data.get('next_cursor', '' if data.get('is_end') is True else None)
         if not isinstance(next_cursor, str) or not isinstance(data.get('is_end'), bool):
             return 'invalid panel pagination metadata'
+        if next_cursor in seen:
+            return 'repeated panel pagination cursor'
 
     @staticmethod
     def _validate_panel_version(data: dict[str, Any]) -> str | None:
@@ -480,18 +482,13 @@ class ApiClient:
             await self._panel_slot(False)
             data = await self._request('GET', '/v2/panels', params={'scope': scope, 'limit': 50, 'cursor': cursor},
                                        operation='list ' + scope + ' panels',
-                                       validate=lambda data: self._validate_panel_page(data, scope) or (
-                                           'repeated panel pagination cursor' if data.get('next_cursor') in seen else None))
-            page = data.get('records')
-            for record in page:
-                records.append(record)
-            next_cursor = data.get('next_cursor')
-            if data.get('is_end') is True or next_cursor == '':
+                                       validate=lambda data: self._validate_panel_page(data, scope, seen))
+            records.extend(data['records'])
+            # The official contract also marks the last page with an empty next_cursor.
+            cursor = data.get('next_cursor', '')
+            if data['is_end'] or not cursor:
                 return records
-            if not isinstance(next_cursor, str) or not next_cursor or next_cursor in seen:
-                raise PlatformError('invalid or repeated panel pagination cursor', category=ErrorCategory.INVALID_REQUEST)
-            seen.add(next_cursor)
-            cursor = next_cursor
+            seen.add(cursor)
 
     async def create_panel(self: Self, scope: str, items: Sequence[dict[str, Any]]) -> dict[str, Any]:
         """Create a scoped panel containing the supplied protocol items.
