@@ -660,12 +660,16 @@ class ServerInterfaceMixin:
         :param args: Arguments passed after each listener's plugin interface.
         :param on_executor_thread: Whether to submit a new executor task instead of invoking listeners directly.
         :return: No value is returned.
+        :raises UnsupportedOperationError: The identifier is reserved for built-in events.
         """
         if not isinstance(event, (str, PluginEvent)):
             raise TypeError('Expected custom event')
         event_id = event if isinstance(event, str) else event.id
+        from botqraft.event.event_parser import QQ_EVENT_KINDS
         from botqraft.plugin.plugin_event import PluginEvents
-        if event_id.lower().startswith('botqraft.') or PluginEvents.is_known_event(event_id) or event_id.upper() == event_id:
+        upper = event_id.upper()
+        if (event_id.lower().startswith('botqraft.') or PluginEvents.is_known_event(event_id)
+                or upper == event_id or upper in QQ_EVENT_KINDS):
             raise UnsupportedOperationError('Cannot manually dispatch built-in events')
         policy = self._plugin_manager.DispatchEventPolicy.always_new_task if on_executor_thread else self._plugin_manager.DispatchEventPolicy.directly_invoke
         self._plugin_manager.dispatch_event(LiteralEvent(event_id), args, dispatch_policy=policy)
