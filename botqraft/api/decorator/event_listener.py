@@ -1,7 +1,6 @@
 """Decorators that register against the active QQ plugin, not MCDR globals."""
 from typing import Callable, TypeVar
 from mcdreforged.plugin.plugin_event import PluginEvent, EventListener
-from botqraft.plugin.plugin_event import normalize_event_id
 from botqraft.plugin.si.qq_server_interface_mixin import ServerInterfaceMixin
 
 _Callback = TypeVar('_Callback', bound=Callable[..., object])
@@ -19,7 +18,7 @@ def qq_event_listener(event: PluginEvent | str, *, priority: int = 1000) -> Call
     def wrapper(callback: _Callback) -> _Callback:
         plugin = ServerInterfaceMixin.psi()._plugin
         listener = EventListener(plugin, callback, priority)
-        plugin.register_event_listener(normalize_event_id(event), listener)
+        plugin.register_event_listener(event, listener)
         return callback
     return wrapper
 

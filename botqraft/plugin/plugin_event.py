@@ -48,6 +48,12 @@ class PluginEvents:
             event.id == canonical for event in cls.get_event_list())
 
 
+_NATIVE_LIFECYCLE = {
+    'mcdr.plugin_loaded': PluginEvents.PLUGIN_LOADED.id,
+    'mcdr.plugin_unloaded': PluginEvents.PLUGIN_UNLOADED.id,
+}
+
+
 def normalize_event_id(event: PluginEvent | str) -> str:
     """Normalize lifecycle aliases and QQ event identifiers.
     
@@ -57,6 +63,5 @@ def normalize_event_id(event: PluginEvent | str) -> str:
     value = event.id if isinstance(event, PluginEvent) else event
     if not isinstance(value, str) or not value:
         raise TypeError('event must be PluginEvent or non-empty str')
-    native_lifecycle = {'mcdr.plugin_loaded': 'botqraft.plugin_loaded', 'mcdr.plugin_unloaded': 'botqraft.plugin_unloaded'}
     canonical = value.lower()
-    return native_lifecycle.get(canonical, canonical)
+    return _NATIVE_LIFECYCLE.get(canonical, canonical)

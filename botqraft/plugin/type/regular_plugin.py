@@ -5,12 +5,11 @@ from typing_extensions import Self
 
 if TYPE_CHECKING:
     from botqraft.plugin.plugin_manager import PluginManager
-from mcdreforged.plugin.plugin_event import PluginEvent
+from mcdreforged.plugin.plugin_event import EventListener, PluginEvent
 import re
 from pathlib import Path
 from mcdreforged.plugin.type.regular_plugin import RegularPlugin as NativeRegularPlugin
 from mcdreforged.plugin.type.common import PluginState
-from mcdreforged.plugin.plugin_event import EventListener, LiteralEvent
 from mcdreforged.plugin.plugin_registry import DEFAULT_LISTENER_PRIORITY
 from botqraft.plugin._native import bind_native
 from botqraft.plugin.plugin_event import PluginEvents, normalize_event_id
@@ -31,7 +30,7 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         self.file_modify_time = None
         self.entry_module_instance = None
         self.old_entry_module_instance = None
-        self.decorated_event_listeners = []
+        self.decorated_event_listeners: list[tuple[str, EventListener]] = []
 
     load = bind_native(NativeRegularPlugin.load, runtime=True)
     reload = bind_native(NativeRegularPlugin.reload, runtime=True)
@@ -47,18 +46,20 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         self.plugin_registry.clear()
 
     def _register_default_listeners(self: Self) -> None:
+        self._check_state()
         for event in PluginEvents.get_event_list():
             callback = getattr(self.entry_module_instance, event.default_method_name, None)
             if callable(callback):
                 listener = EventListener(self, callback, DEFAULT_LISTENER_PRIORITY)
-                self.register_event_listener(event, listener)
-                self.plugin_registry._legacy_listener_ids.add((id(listener), normalize_event_id(event)))
+                event_id = normalize_event_id(event)
+                self.plugin_registry.register_event_listener(event_id, listener)
+                self.plugin_registry._legacy_listener_ids.add((id(listener), event_id))
         for name, callback in vars(self.entry_module_instance).items():
             match = re.fullmatch(r'on_([a-z0-9_]+)_event', name, re.IGNORECASE)
             if match and callable(callback) and name.lower() != 'on_qq_event':
-                self.register_event_listener(LiteralEvent(normalize_event_id(match.group(1))), EventListener(self, callback, DEFAULT_LISTENER_PRIORITY))
-        for event, listener in self.decorated_event_listeners:
-            self.register_event_listener(event, listener)
+                self.register_event_listener(match.group(1), EventListener(self, callback, DEFAULT_LISTENER_PRIORITY))
+        for event_id, listener in self.decorated_event_listeners:
+            self.plugin_registry.register_event_listener(event_id, listener)
         self.decorated_event_listeners.clear()
 
     def register_event_listener(self: Self, event: PluginEvent | str, listener: EventListener) -> None:
@@ -69,6 +70,6 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         :return: No value is returned.
         """
         if self.in_states({PluginState.LOADING}):
-            self.decorated_event_listeners.append((event, listener))
+            self.decorated_event_listeners.append((normalize_event_id(event), listener))
         else:
             Plugin.register_event_listener(self, event, listener)

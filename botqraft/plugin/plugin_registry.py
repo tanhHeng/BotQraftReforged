@@ -8,10 +8,9 @@ from mcdreforged.plugin.plugin_registry import (
     PluginRegistry as NativePluginRegistry, PluginRegistryStorage as NativePluginRegistryStorage,
     DEFAULT_LISTENER_PRIORITY,
 )
-from mcdreforged.plugin.plugin_event import EventListener, PluginEvent
+from mcdreforged.plugin.plugin_event import EventListener
 from mcdreforged.command.builder.nodes.basic import Literal
 from botqraft.translation.translation_text import QQTranslationText
-from .plugin_event import normalize_event_id
 
 if TYPE_CHECKING:
     from botqraft.plugin.type.plugin import Plugin
@@ -70,15 +69,6 @@ class PluginRegistry(NativePluginRegistry):
         super().clear()
         self._legacy_listener_ids.clear()
 
-    def register_event_listener(self: Self, event_id: PluginEvent | str, listener: EventListener) -> None:
-        """Register a listener under its canonical QQ or lifecycle event.
-        
-        :param event_id: Event object or identifier normalized before native registration.
-        :param listener: Owned native event listener.
-        :return: Add the listener to this registry.
-        """
-        super().register_event_listener(normalize_event_id(event_id), listener)
-
     def register_command(self: Self, node: Literal, allow_duplicates: bool = False,
                          scope: Sequence[str] = ('group', 'c2c')) -> None:
         """Register a literal command root for QQ conversation scopes.
@@ -127,11 +117,11 @@ class PluginRegistryStorage(NativePluginRegistryStorage):
         self.panel_help_messages.extend(plugin_registry._help_messages)
         self._legacy_listener_ids.update(plugin_registry._legacy_listener_ids)
 
-    def is_legacy_listener(self: Self, listener: EventListener, event_id: PluginEvent | str) -> bool:
+    def is_legacy_listener(self: Self, listener: EventListener, event_id: str) -> bool:
         """Check whether an event listener uses legacy event arguments.
         
         :param listener: Listener identity to query.
-        :param event_id: Event object or identifier normalized for lookup.
+        :param event_id: Canonical identifier used for dispatch.
         :return: Whether the listener and event pair was registered through the legacy path.
         """
-        return (id(listener), normalize_event_id(event_id)) in self._legacy_listener_ids
+        return (id(listener), event_id) in self._legacy_listener_ids

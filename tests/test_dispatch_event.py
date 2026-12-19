@@ -34,3 +34,57 @@ async def test_manual_dispatch_reserves_platform_ids_in_any_case(bot_factory, su
         for event in (event_id, LiteralEvent(event_id)):
             server.dispatch_event(event, (event_id,), on_executor_thread=False)
     assert plugin.entry_module_instance.received == ['example.changed', 'example.changed', 'Example.Changed', 'Example.Changed']
+
+
+async def test_listener_decorator_validates_during_import(bot_factory) -> None:
+    source = '''
+from botqraft.api.decorator import event_listener
+from botqraft.api.event import LiteralEvent
+
+PLUGIN_METADATA = {'id': 'invalid_listener', 'version': '1.0.0'}
+errors = []
+for event in (None, '', LiteralEvent('')):
+    try:
+        @event_listener(event)
+        def invalid(server):
+            pass
+    except TypeError as error:
+        errors.append(str(error))
+'''
+    bot = await bot_factory(plugins={'invalid_listener': source})
+    plugin = bot.runtime.plugin_manager.get_plugin_from_id('invalid_listener')
+    assert plugin.entry_module_instance.errors == [
+        'An event parameter is required',
+        'event must be PluginEvent or non-empty str',
+        'event must be PluginEvent or non-empty str',
+    ]
+
+
+async def test_deferred_listeners_follow_defaults_and_dispatch_by_priority(bot_factory) -> None:
+    source = '''
+from botqraft.api.decorator import event_listener, qq_event_listener
+from botqraft.api.event import LiteralEvent
+
+PLUGIN_METADATA = {'id': 'ordered_listener', 'version': '1.0.0'}
+received = []
+
+@event_listener('McDr.Plugin_Loaded')
+def loaded(server, previous):
+    received.append('decorated load')
+
+@qq_event_listener(LiteralEvent('Example.Changed'))
+def first(server):
+    received.append('first')
+
+@event_listener('example.changed', priority=10)
+def early(server):
+    received.append('early')
+
+def on_load(server, previous):
+    received.append('default load')
+    server.register_event_listener('EXAMPLE.CHANGED', lambda server: received.append('second'))
+'''
+    bot = await bot_factory(plugins={'ordered_listener': source})
+    plugin = bot.runtime.plugin_manager.get_plugin_from_id('ordered_listener')
+    plugin.server_interface.dispatch_event('example.changed', on_executor_thread=False)
+    assert plugin.entry_module_instance.received == ['default load', 'decorated load', 'early', 'first', 'second']
