@@ -132,7 +132,7 @@ class MessageSender:
         raise ValueError('event does not have a supported message route')
 
     def _ready(self: Self) -> None:
-        if self.runtime.is_stopping() or not self.runtime.is_ready() or not self.runtime.gateway.is_ready():
+        if not self.runtime.is_ready():
             raise NotReadyError('QQ runtime/gateway is not ready for new operations')
 
     def _cleanup(self: Self, now: float) -> None:
