@@ -1,14 +1,12 @@
 """QQ adapter for MCDR's plugin manager, retaining its dependency/batch algorithms."""
 from __future__ import annotations
-from typing import Any, Callable, TYPE_CHECKING, TypeVar
+from typing import Any, Callable, TYPE_CHECKING
 from types import FunctionType
 from typing_extensions import Self, TypedDict, Unpack
 from mcdreforged.plugin.plugin_event import PluginEvent, EventListener
 
 if TYPE_CHECKING:
     from botqraft.runtime import Runtime
-
-_OperationValue = TypeVar("_OperationValue")
 
 
 import functools
@@ -87,7 +85,7 @@ class PluginManager(NativePluginManager):
         :param kwargs: Native load, unload, reload, enable and disable lists, indirect-loading flag and entry callback.
         :return: Future completed with the native batch operation result.
         """
-        return observe_future(self._native_manipulate_plugins(**kwargs), self.logger, 'plugin operation')
+        return self._native_manipulate_plugins(**kwargs)
 
     def _PluginManager__load_plugin(self: Self, file_path: Path) -> RegularPlugin | None:
         plugin = plugin_factory.create_regular_plugin(self, file_path)
@@ -146,15 +144,12 @@ class PluginManager(NativePluginManager):
         """
         return self.refresh_all_plugins()
 
-    def _track_operation(self: Self, future: Future[_OperationValue]) -> Future[_OperationValue]:
+    def _operation_future(self: Self) -> Future[PluginOperationResult]:
+        """Create the caller-facing operation future: tracked for shutdown and observed once."""
+        future: Future[PluginOperationResult] = Future()
         with self._operation_lock:
             self._operation_futures.add(future)
-        def discard(done: Future[_OperationValue]) -> None:
-            """Remove a completed operation from shutdown tracking.
-            
-            :param done: Future whose operation has completed.
-            :return: No value is returned.
-            """
+        def discard(done: Future[PluginOperationResult]) -> None:
             with self._operation_lock:
                 self._operation_futures.discard(done)
         future.add_done_callback(discard)
@@ -164,61 +159,43 @@ class PluginManager(NativePluginManager):
         if self.runtime.async_task_executor.is_on_thread():
             raise RuntimeError('Plugin manipulation is not allowed on the async executor')
         executor = self.runtime.sync_task_executor
-        if not executor.is_on_thread():
-            result_future = self._track_operation(Future())
-            def func() -> None:
-                """Schedule a plugin operation on the synchronous executor.
-                
-                :return: No value is returned.
-                """
-                inner = self._PluginManager__run_manipulation(action)
-                def done(future: Future[PluginOperationResult]) -> None:
-                    """Complete the caller-facing future from a plugin operation.
-                    
-                    :param future: Completed inner plugin operation.
-                    :return: No value is returned.
-                    """
-                    if future.cancelled():
-                        result_future.cancel()
-                    else:
-                        error = future.exception()
-                        complete_future(result_future, self.logger, 'plugin operation', error=error, result=None if error else future.result())
-                inner.add_done_callback(done)
-            scheduled = executor.submit(func)
-            def submission_done(future: Future[None]) -> None:
-                """Propagate scheduling cancellation and errors to the operation.
-                
-                :param future: Completed synchronous executor submission.
-                :return: No value is returned.
-                """
-                if future.cancelled():
-                    result_future.cancel()
-                elif future.exception() is not None:
-                    complete_future(result_future, self.logger, 'plugin operation', error=future.exception())
-            scheduled.add_done_callback(submission_done)
-            if wait_if_async:
-                scheduled.result()
-            return result_future
-        with self._PluginManager__mani_lock:
-            future = self._track_operation(Future())
-            self._PluginManager__mani_queue.put((action, future))
-            if self._PluginManager__mani_thread is not threading.current_thread():
-                self._PluginManager__mani_thread = threading.current_thread()
-                try:
-                    while True:
-                        try:
-                            queued_action, queued_future = self._PluginManager__mani_queue.get_nowait()
-                        except queue.Empty:
-                            break
-                        try:
-                            result = queued_action()
-                        except BaseException as error:
-                            complete_future(queued_future, self.logger, 'plugin operation', error=error)
-                        else:
-                            complete_future(queued_future, self.logger, 'plugin operation', result=result)
-                finally:
-                    self._PluginManager__mani_thread = None
+        future = self._operation_future()
+        if executor.is_on_thread():
+            self._run_queued(action, future)
             return future
+        def scheduling_done(done: Future[None]) -> None:
+            if done.cancelled():
+                future.cancel()
+            elif done.exception() is not None:
+                complete_future(future, self.logger, 'plugin operation', error=done.exception())
+        # The queued operation completes `future` itself, so it is done before `scheduled` unless it is nested.
+        scheduled = executor.submit(lambda: self._run_queued(action, future), operation=None)
+        scheduled.add_done_callback(scheduling_done)
+        if wait_if_async:
+            scheduled.result()
+        return future
+
+    def _run_queued(self: Self, action: Callable[[], PluginOperationResult], future: Future[PluginOperationResult]) -> None:
+        """Queue an operation that completes ``future`` on the executor thread; the outermost call drains the queue."""
+        with self._PluginManager__mani_lock:
+            self._PluginManager__mani_queue.put((action, future))
+            if self._PluginManager__mani_thread is threading.current_thread():
+                return
+            self._PluginManager__mani_thread = threading.current_thread()
+            try:
+                while True:
+                    try:
+                        queued_action, queued_future = self._PluginManager__mani_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                    try:
+                        result = queued_action()
+                    except BaseException as error:
+                        complete_future(queued_future, self.logger, 'plugin operation', error=error)
+                    else:
+                        complete_future(queued_future, self.logger, 'plugin operation', result=result)
+            finally:
+                self._PluginManager__mani_thread = None
 
     def finish_pending(self: Self, error: BaseException | None = None) -> None:
         """Cancel or fail outstanding plugin operations during shutdown.
@@ -257,7 +234,7 @@ class PluginManager(NativePluginManager):
                 continue
             func = functools.partial(self.trigger_listener, listener, args)
             if submit:
-                queued.append(executor.submit(func, plugin=listener.plugin))
+                queued.append(executor.submit(func, plugin=listener.plugin, operation='plugin listener'))
             else:
                 direct.append(func())
         if block:
@@ -275,9 +252,9 @@ class PluginManager(NativePluginManager):
         if not listener.plugin.in_states({PluginState.READY}):
             future = Future()
             future.set_result(None)
-            return observe_future(future, self.logger, 'plugin listener skipped')
+            return future
         if listener.is_async:
-            return self.runtime.async_task_executor.submit(self._trigger_listener_async(listener, args), plugin=listener.plugin)
+            return self.runtime.async_task_executor.submit(self._trigger_listener_async(listener, args), plugin=listener.plugin, operation='plugin listener')
         future = Future()
         observe_future(future, self.logger, 'plugin listener')
         try:

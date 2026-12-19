@@ -11,7 +11,6 @@ from mcdreforged.executor.task_executor_queue import TaskPriority
 from botqraft.event.event_parser import EventParser
 from botqraft.message.message_received import QQMessageReceived
 from botqraft.plugin.plugin_event import PluginEvents, normalize_event_id
-from botqraft.utils.future_utils import observe_future
 
 _LOG_CONTROL_CHARACTERS = {code: repr(chr(code))[1:-1] for code in (*range(32), *range(127, 160), 0x2028, 0x2029)}
 
@@ -37,8 +36,7 @@ class EventDispatcher:
             return None
         event = self.parser.parse(payload)
         self.runtime.sender.register_incoming(event)
-        future = self.runtime.sync_task_executor.submit(lambda: self.process(event), priority=TaskPriority.INFO)
-        return observe_future(future, self.runtime.logger, 'QQ event dispatch')
+        return self.runtime.sync_task_executor.submit(lambda: self.process(event), priority=TaskPriority.INFO, operation='QQ event dispatch')
 
     def _log_received_message(self: Self, event: QQEvent) -> None:
         if not self.runtime.get_config().log_received_messages or event.event_type not in self.parser.MESSAGE_EVENTS:

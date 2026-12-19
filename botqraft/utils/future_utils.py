@@ -6,10 +6,8 @@ from typing import TypeVar
 T = TypeVar('T')
 from concurrent.futures import Future, InvalidStateError
 from threading import RLock
-from weakref import WeakSet
 
 _lock = RLock()
-_observed = WeakSet()
 
 
 def claim_report(error: BaseException) -> bool:
@@ -38,18 +36,16 @@ def report_error(error: BaseException, logger: logging.Logger, operation: str = 
 
 
 def observe_future(future: Future[T], logger: logging.Logger, operation: str = 'task') -> Future[T]:
-    """Observe completion errors without changing future results or cancellation.
-    
+    """Report cancellation or failure once the future completes, without changing its outcome.
+
+    Attach this once, where the future is created. Code that only forwards the outcome to another
+    observed future must not observe it again.
+
     :param future: Future whose result and cancellation state are preserved.
     :param logger: Logger receiving failure diagnostics.
     :param operation: Human-readable operation label.
     :return: The same future, with completion diagnostics attached.
     """
-    with _lock:
-        if future in _observed:
-            return future
-        _observed.add(future)
-
     def report(done: Future[T]) -> None:
         if done.cancelled():
             logger.warning('%s: cancellation', operation)

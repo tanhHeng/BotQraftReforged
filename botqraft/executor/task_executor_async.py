@@ -51,15 +51,16 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         task = asyncio.current_task(loop) if loop is not None else None
         return getattr(task, '_mcdr_running_plugin', None) if task else None
 
-    def submit(self: Self, coro: Coroutine[Any, Any, T], *, plugin: AbstractPlugin | None = None) -> Future[T]:
+    def submit(self: Self, coro: Coroutine[Any, Any, T], *, plugin: AbstractPlugin | None = None, operation: str = 'async task') -> Future[T]:
         """Submit a plugin coroutine and expose its completion through a native future.
         
         :param coro: Coroutine whose result is delivered through the completion future.
         :param plugin: Optional plugin owning the submitted coroutine.
+        :param operation: Label for completion diagnostics.
         :return: Thread-aware future carrying the coroutine result.
         """
         future = TaskDoneFuture(self.get_thread())
-        observe_future(future, self.logger, 'async task')
+        observe_future(future, self.logger, operation)
         with self._future_lock:
             self._delivered_futures.add(future)
         future.add_done_callback(self._discard_future)
@@ -71,7 +72,7 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
             if task.cancelled(): future.cancel()
             else:
                 error = task.exception()
-                complete_future(future, self.logger, 'async task', error=error, result=None if error else task.result())
+                complete_future(future, self.logger, operation, error=error, result=None if error else task.result())
             self._task_futures.pop(task, None)
         def create_task() -> None:
             if self._AsyncTaskExecutor__stop_flag:
@@ -154,7 +155,8 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
                 if task is sentinel: break
                 try: await task
                 except asyncio.CancelledError: pass
-                except Exception: self.logger.exception('async task await error')
+                # The task's future reports the failure.
+                except Exception: pass
         task_awaiter_task = asyncio.create_task(task_awaiter())
         with self._future_lock:
             self._ready.set()

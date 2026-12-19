@@ -34,17 +34,19 @@ class TaskExecutor(SyncTaskExecutor):
         self._SyncTaskExecutor__soft_stop_sentinel = TaskQueueItem(lambda: None, TaskPriority.SENTINEL, None, Future())
         self.set_name('TaskExecutor')
 
-    def submit(self: Self, func: Callable[[], T], *, priority: TaskPriority = TaskPriority.REGULAR, raise_if_full: bool = False, plugin: AbstractPlugin | None = None) -> Future[T]:
+    def submit(self: Self, func: Callable[[], T], *, priority: TaskPriority = TaskPriority.REGULAR, raise_if_full: bool = False, plugin: AbstractPlugin | None = None, operation: str | None = 'sync task') -> Future[T]:
         """Queue a callable and return its thread-aware completion future.
         
         :param func: Callable to execute on the synchronous executor thread.
         :param priority: Native queue priority for the submitted task.
         :param raise_if_full: Whether queue saturation should raise instead of blocking.
         :param plugin: Optional plugin owning the submitted task.
+        :param operation: Label for completion diagnostics, or None when the caller forwards the outcome to a future it observes itself.
         :return: Thread-aware future carrying the callable result.
         """
         future = TaskDoneFuture(self.get_thread())
-        observe_future(future, self.logger, 'sync task')
+        if operation is not None:
+            observe_future(future, self.logger, operation)
         if not self.should_keep_looping():
             future.cancel()
             return future

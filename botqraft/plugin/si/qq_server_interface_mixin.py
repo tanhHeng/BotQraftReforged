@@ -29,7 +29,6 @@ from botqraft.plugin.meta.metadata import Metadata
 from botqraft.translation.translation_manager import TranslationOption, TranslationParameter
 from botqraft.translation.translation_text import QQTranslationText
 from botqraft.utils.exception import UnsupportedOperationError, RuntimeNotReadyError
-from botqraft.utils.future_utils import observe_future
 
 if TYPE_CHECKING:
     from botqraft.plugin.plugin_manager import PluginManager
@@ -317,12 +316,11 @@ class ServerInterfaceMixin:
         if self._runtime.is_stopping():
             raise RuntimeNotReadyError('Runtime does not accept new tasks')
         if inspect.iscoroutine(callable_):
-            future = self._runtime.async_task_executor.submit(callable_)
+            future = self._runtime.async_task_executor.submit(callable_, operation='schedule_task')
         elif callable(callable_):
-            future = self._runtime.sync_task_executor.submit(callable_)
+            future = self._runtime.sync_task_executor.submit(callable_, operation='schedule_task')
         else:
             raise TypeError('Expected callable or coroutine')
-        observe_future(future, self.logger, 'schedule_task')
         if block:
             future.result(timeout=timeout)
         return future

@@ -20,7 +20,7 @@ from functools import partial
 from botqraft.runtime_args import RuntimeArgs
 from botqraft.state import RuntimeState
 from botqraft.logging.logger import create_logger
-from botqraft.utils.future_utils import observe_future, report_error
+from botqraft.utils.future_utils import report_error
 
 
 class _InternalTranslator(Protocol):
@@ -352,7 +352,7 @@ class Runtime:
         from botqraft.command.command_source import ConsoleSource
         if self.is_stopping():
             raise RuntimeError('Runtime is stopping')
-        return observe_future(self.sync_task_executor.submit(lambda: self.command_manager.execute_console(command, ConsoleSource(self))), self.logger, 'console command')
+        return self.sync_task_executor.submit(lambda: self.command_manager.execute_console(command, ConsoleSource(self)), operation='console command')
 
     def stop(self: Self, *, interrupted: bool = False) -> None:
         """Stop local and network services with bounded shutdown waits.
@@ -387,7 +387,7 @@ class Runtime:
                     self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_STOP, ())
                 for plugin in list(self.plugin_manager.get_regular_plugins()):
                     try:
-                        completion = self.sync_task_executor.submit(partial(self.plugin_manager.unload_plugin, plugin))
+                        completion = self.sync_task_executor.submit(partial(self.plugin_manager.unload_plugin, plugin), operation='plugin unload')
                         operation = completion.result(timeout=max(0, deadline - time.monotonic()))
                         operation.result(timeout=max(0, deadline - time.monotonic()))
                     except TimeoutError as error:
