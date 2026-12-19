@@ -28,7 +28,7 @@ class AccessTokenProvider:
         self._refresh_task = None
         self._timer = None
         self._closed = False
-        self._secrets = set()
+        runtime.logger.secret_filter.add(runtime.get_config().secret)
         self.refresh_generation = 0
 
     @property
@@ -37,7 +37,7 @@ class AccessTokenProvider:
         
         :return: Credentials that must be redacted from protocol evidence.
         """
-        return tuple(self._secrets) + (self.runtime.get_config().secret,)
+        return self.runtime.logger.secret_filter.secrets
 
     def invalidate(self: Self, token: str) -> None:
         """Expire the cached token only if it matches the rejected credential.
@@ -86,12 +86,11 @@ class AccessTokenProvider:
         data = await self._request('POST', self.TOKEN_PATH,
                                    json={'appId': config.appid, 'clientSecret': config.secret},
                                    credential=True, operation='access token', validate=self._validate_response)
-        token = data.get('access_token')
+        token = data['access_token']
         self._token = token
-        self._secrets.add(token)
-        self.runtime.logger.secret_filter.add(token)
         expires = float(data['expires_in'])
         self._expires_at = time.monotonic() + expires
+        self.runtime.logger.secret_filter.add(token, expires_at=self._expires_at)
         if self._timer is not None:
             self._timer.cancel()
         self._timer = asyncio.get_running_loop().call_later(max(1, expires - 60), self._scheduled_refresh)
@@ -116,4 +115,3 @@ class AccessTokenProvider:
             self._refresh_task.cancel()
             await asyncio.gather(self._refresh_task, return_exceptions=True)
         self._token = None
-        self._secrets.clear()

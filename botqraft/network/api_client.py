@@ -141,7 +141,6 @@ class ApiClient:
         if self._session is None or self._closed:
             raise RuntimeError('ApiClient is not open')
         token = None if credential else await self.token_provider.get_token()
-        secrets = self.token_provider.secrets
         headers = {'Content-Type': 'application/json; charset=utf-8'}
         if token is not None:
             headers['Authorization'] = 'QQBot ' + token
@@ -157,8 +156,9 @@ class ApiClient:
                                              trace_request_ctx=context) as response:
                 status = response.status
                 trace_id = response.headers.get('X-Tps-trace-ID')
-                trace_id = sanitize(trace_id, secrets) if trace_id else None
+                trace_id = sanitize(trace_id, self.token_provider.secrets) if trace_id else None
                 raw = await response.read()
+                secrets = self.token_provider.secrets
                 log_raw_response(self.runtime, 'HTTP', raw, operation=operation, http_code=status)
                 try:
                     data = json_module.loads(raw) if raw else {}
@@ -217,7 +217,7 @@ class ApiClient:
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
             cls = ResultUnknownError if modifying and context.sent else NetworkError
             # No URL/header/response dump: aiohttp exceptions may retain authorization.
-            reason = sanitize(f'{operation}: {type(error).__name__}', secrets)
+            reason = sanitize(f'{operation}: {type(error).__name__}', self.token_provider.secrets)
             raise cls(reason, http_code=status, trace_id=trace_id) from None
 
     async def get_gateway(self: Self) -> str:

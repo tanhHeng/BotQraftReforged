@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import time
 from threading import RLock
 from colorlog import ColoredFormatter
 from mcdreforged.logging.file_handler import ZippingDayRotatingFileHandler
@@ -145,23 +146,48 @@ class SecretFilter(logging.Filter):
         :return: No return value.
         """
         super().__init__()
-        self.secrets: set[str] = set()
+        self._deadlines: dict[str, float] = {}
+        self._next_expiry = float('inf')
+        self._ordered: tuple[str, ...] = ()
         self._lock = RLock()
 
-    def add(self: Self, value: str | None) -> None:
+    def add(self: Self, value: str | None, *, expires_at: float = float('inf')) -> None:
         """Register a nonempty credential for redaction.
         
         :param value: Credential to redact; empty values are ignored.
+        :param expires_at: Monotonic expiry time in seconds. Omit for permanent redaction.
         :return: No return value.
         """
-        if value:
-            with self._lock:
-                self.secrets.add(str(value))
+        if not value:
+            return
+        with self._lock:
+            value = str(value)
+            now = time.monotonic()
+            if now >= self._next_expiry:
+                self._expire(now)
+            old = self._deadlines.get(value)
+            if expires_at > now and (old is None or expires_at > old):
+                self._deadlines[value] = expires_at
+                self._next_expiry = min(self._deadlines.values())
+                if old is None:
+                    self._ordered = tuple(sorted(self._deadlines, key=len, reverse=True))
+
+    def _expire(self: Self, now: float) -> None:
+        self._deadlines = {s: end for s, end in self._deadlines.items() if end > now}
+        self._next_expiry = min(self._deadlines.values(), default=float('inf'))
+        self._ordered = tuple(s for s in self._ordered if s in self._deadlines)
+
+    @property
+    def secrets(self: Self) -> tuple[str, ...]:
+        """Return the active literals in longest-first replacement order."""
+        with self._lock:
+            now = time.monotonic()
+            if now >= self._next_expiry:
+                self._expire(now)
+            return self._ordered
 
     def _sanitize(self: Self, text: str) -> str:
-        with self._lock:
-            secrets = sorted(self.secrets, key=len, reverse=True)
-        for secret in secrets:
+        for secret in self.secrets:
             text = text.replace(secret, '<redacted>')
         text = _FIELD_VALUE.sub(_redact_field, text)
         text = _AUTH_VALUE.sub(r'\1<redacted>', text)

@@ -31,11 +31,11 @@ def sanitize(value: object, secrets: Iterable[str] = ()) -> str:
     """Render protocol evidence while redacting supplied and recognizable credentials.
     
     :param value: Protocol evidence to render as sanitized text.
-    :param secrets: Known credentials to remove from evidence.
+    :param secrets: Nonempty credentials in longest-first replacement order.
     :return: Result of the operation.
     """
     text = str(value)
-    for secret in sorted((str(s) for s in secrets if s), key=len, reverse=True):
+    for secret in secrets:
         text = text.replace(secret, '[REDACTED]')
     text = re.sub(r'(?i)(QQBot\s+|Bearer\s+|Bot\s+)[^\s,;"\']+', r'\1[REDACTED]', text)
     text = re.sub(r'(?i)((?:access_token|clientSecret|secret|authorization)\s*[=:]\s*)[^\s,;]+', r'\1[REDACTED]', text)
