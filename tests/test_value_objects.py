@@ -225,15 +225,32 @@ def test_plus_leaves_both_operands_unchanged():
     assert right.to_payload() == {'msg_type': 0, 'content': '<b>'}
 
 
+def test_markdown_append_preserves_local_image_references() -> None:
+    first = QImage(_png(), name='first.png')
+    second = QImage(_png(), name='second.png')
+    left = QMarkdown('{}').format(first)
+    right = QMarkdown('{}').format(second)
+    first_url, = left._images
+    second_url, = right._images
+
+    left.append(' & ', right)
+
+    assert left.text == f'![image #2px #2px]({first_url}) &amp; ![image #2px #2px]({second_url})'
+    assert left._images == {first_url: first, second_url: second}
+    assert right._images == {second_url: second}
+
+
 def test_failed_append_leaves_the_message_unchanged():
     text = QText('a')
     with pytest.raises(TypeError):
         text.append('prefix', QTextInput('x'))
     assert text.to_payload() == {'msg_type': 0, 'content': 'a'}
     first = QMarkdown('a').set_keyboard(QKeyboardTemplate('t1'))
+    second = QMarkdown('b').set_keyboard(QKeyboardTemplate('t2'))
     with pytest.raises(ValueError):
-        first.append('prefix', QMarkdown('b').set_keyboard(QKeyboardTemplate('t2')))
+        first.append('prefix', second)
     assert first.to_payload() == {**markdown('a'), 'keyboard': {'id': 't1'}}
+    assert second.to_payload() == {**markdown('b'), 'keyboard': {'id': 't2'}}
 
 
 def test_copy_owns_its_keyboard():

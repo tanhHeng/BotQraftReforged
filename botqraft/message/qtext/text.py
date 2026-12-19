@@ -151,22 +151,24 @@ class QTextBase(ABC):
         self._markdown_text = rendered
 
     def _append_parts(self: Self, parts: "Sequence[str | QText | QMarkdown]", *, markdown: bool) -> Self:
-        text = self.text
+        plain_text = None if markdown else self.text
         markdown_text = self._as_markdown()
         keyboard = self.get_keyboard()
-        images = dict(getattr(self, '_images', {}))
+        images = self._images.copy() if isinstance(self, QMarkdown) else None
         # Build everything first: failed later operands never partially mutate self.
         for part in parts:
             if isinstance(part, str):
-                text += escape_markdown(part) if markdown else part
+                if plain_text is not None:
+                    plain_text += part
                 markdown_text += escape_markdown(part)
             elif isinstance(part, QTextInput) and not markdown:
                 raise TypeError('QTextInput only supports Markdown; use addition or QMarkdown')
             elif isinstance(part, QText) or (markdown and isinstance(part, QMarkdown)):
-                text += part._as_markdown() if markdown else part.text
+                if plain_text is not None:
+                    plain_text += part.text
                 markdown_text += part._as_markdown()
-                if markdown:
-                    images.update(getattr(part, '_images', {}))
+                if images is not None and isinstance(part, QMarkdown):
+                    images.update(part._images)
                 right_keyboard = part.get_keyboard()
                 if right_keyboard is not None:
                     if keyboard is not None:
@@ -176,9 +178,9 @@ class QTextBase(ABC):
                 raise TypeError('Invalid {} append operand: {}'.format(type(self).__name__, type(part).__name__))
         if keyboard is not None:
             keyboard.to_payload()
-        self.text = text
+        self.text = markdown_text if plain_text is None else plain_text
         self._keyboard = keyboard
-        if markdown:
+        if images is not None:
             self._images = images
         else:
             self._remember_markdown(markdown_text)
