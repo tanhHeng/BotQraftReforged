@@ -35,7 +35,7 @@ Before adding a guard, identify the input or state transition that can violate t
 
 ### Write Python for this repository
 
-- Support Python 3.10 and newer. Check `requirements.txt` for the pinned MCDR version. Isolate native adaptations in the existing adapters; never patch MCDR globals. Keep the package version in `botqraft/constants/core_constant.py` and preserve `botqraft/py.typed`.
+- Support Python 3.11 and newer. Check `requirements.txt` for the pinned MCDR version. Isolate native adaptations in the existing adapters; never patch MCDR globals. Keep the package version in `botqraft/constants/core_constant.py` and preserve `botqraft/py.typed`.
 - Annotate public signatures, including `-> None`, and ambiguous long-lived state. Use `self: Self` from `typing_extensions`. Use `from __future__ import annotations` when needed and `TYPE_CHECKING` for type-only imports. Keep types available at runtime when serializers inspect them.
 - Prefer precise return types and the least restrictive input type the implementation needs. Narrow dynamic data at the boundary. Explain any necessary cast or narrowly scoped type suppression. Avoid annotations that repeat obvious local inference.
 - Write logs, exceptions, comments and docstrings in English. Put localized user-facing strings in `botqraft/resources/lang/`. Public APIs use Sphinx `:param name:`, `:return:` and `:raises ExceptionType:` fields where applicable. Describe meaning, units, side effects and failure conditions; leave types in signatures.

@@ -1,11 +1,11 @@
 # 安装 BotQraft
 
 > [!NOTE]
-> 我们假设你已经安装了 Python 3.10 或以上版本，并且已经熟悉基本的命令行操作。如果你还没有安装 Python，请先访问 [Python 官方网站](https://www.python.org/downloads/) 下载并安装适合你操作系统的版本。
+> 我们假设你已经安装了 Python 3.11 或以上版本，并且已经熟悉基本的命令行操作。如果你还没有安装 Python，请先访问 [Python 官方网站](https://www.python.org/downloads/) 下载并安装适合你操作系统的版本。
 
 ## 环境依赖
 
-- Python 3.10 及以上版本
+- Python 3.11 及以上版本
 - MCDReforged 2.16.2
 - ruamel.yaml 0.17.23 及以上版本
 

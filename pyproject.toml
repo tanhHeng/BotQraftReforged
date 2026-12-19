@@ -7,7 +7,7 @@ name = "botqraft"
 dynamic = ["version", "dependencies", "optional-dependencies"]
 description = "Independent QQ bot framework using native MCDReforged plugin and command primitives"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
