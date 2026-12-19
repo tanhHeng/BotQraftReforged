@@ -1,4 +1,6 @@
 """Official docs export boundaries; no live network required."""
+import hashlib
+import json
 import os
 import subprocess
 import tempfile
@@ -10,7 +12,7 @@ from botqraft.official_docs.converter import extract_page, render_page
 from botqraft.official_docs.exporter import ExportResult, _prune_withdrawn, export_docs
 from botqraft.official_docs.history import add_ignore_entry, check_history_target, commit_history, unignored_parent_repository
 from botqraft.official_docs.discovery import bundle_routes
-from botqraft.official_docs.fetch import AssetStore, FetchError, HttpClient
+from botqraft.official_docs.fetch import AssetStore, FetchError, HttpClient, Response
 from botqraft.official_docs.scope import DocumentScope
 
 
@@ -159,6 +161,43 @@ class OfficialDocsTests(unittest.TestCase):
             self.assertFalse((root / 'old').exists())
             for name in ('kept.md', 'failed.md', 'notes.md', '_assets/' + used, '_assets/logo.png'):
                 self.assertTrue((root / name).exists(), name)
+
+    def test_image_mapping_survives_a_failed_page_until_withdrawal(self) -> None:
+        base = self.scope.base_url
+        page = base + 'image.html'
+        image = 'https://invalid.example/a.png'
+        saved = '_assets/' + hashlib.sha256(b'image').hexdigest() + '.png'
+        home = ('<script src="app.js"></script><main class="page">'
+                '<div class="theme-default-content"><h1>Home</h1></div></main>')
+        markup = ('<main class="page"><div class="theme-default-content">'
+                  f'<h1>Image</h1><img src="{image}"></div></main>')
+        routes = 'const site={base:"/wiki/",pages:[{path:"/develop/api-v2/"},{path:"/develop/api-v2/image.html"}]}'
+        for complete in (True, False):
+            with self.subTest(complete=complete), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                manifest = root / 'manifest.json'
+                with patch.object(HttpClient, 'text', side_effect=[(home, base), (routes, 'app.js'), (markup, page)]), \
+                        patch.object(HttpClient, 'get', return_value=Response(image, 'image/png', b'image')):
+                    self.assertTrue(export_docs(output_dir=root).complete)
+
+                failure = [(home, base), (routes, 'app.js'), FetchError('page offline')] if complete else [FetchError('root offline')]
+                with patch.object(HttpClient, 'text', side_effect=failure):
+                    self.assertFalse(export_docs(output_dir=root).complete)
+                self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['assets'], {image: saved})
+
+                with patch.object(HttpClient, 'text', side_effect=[(home, base), (routes, 'app.js'), (markup, page)]), \
+                        patch.object(HttpClient, 'get', side_effect=FetchError('image offline')):
+                    result = export_docs(output_dir=root)
+                self.assertEqual(result.errors, [{'page': page, 'url': image, 'error': 'image offline'}])
+                self.assertIn(f'![]({saved})', (root / 'image.md').read_text(encoding='utf-8'))
+                self.assertEqual((root / saved).read_bytes(), b'image')
+                self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['assets'], {image: saved})
+
+                with patch.object(HttpClient, 'text', side_effect=[(home, base), (routes.replace('image.html', ''), 'app.js')]):
+                    result = export_docs(output_dir=root)
+                self.assertCountEqual(result.removed, ['image.md', saved])
+                self.assertFalse((root / saved).exists())
+                self.assertEqual(json.loads(manifest.read_text(encoding='utf-8'))['assets'], {})
 
     def test_failed_image_reuses_copy_from_last_export(self):
         markup = '<main class="page"><div class="theme-default-content"><h1>Image</h1><img src="https://invalid.example/a.png"></div></main>'
