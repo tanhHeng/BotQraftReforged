@@ -116,9 +116,9 @@ def register(server: QQPluginServerInterface) -> Literal:
         role = None
         if isinstance(src, ConsoleSource):
             if not scope_count:
-                raise ValueError('Console commands require --group, --c2c or -g')
+                raise ValueError(tr(src, 'permission.console_scope_required'))
             if not target:
-                raise ValueError('Console commands require a user ID')
+                raise ValueError(tr(src, 'permission.console_user_required'))
         else:
             mentions = src.message_data.mentions or []
             if (target and mentions) or len(mentions) > 1:

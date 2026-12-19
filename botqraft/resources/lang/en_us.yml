@@ -11,6 +11,8 @@ botqraft:
     query_global: "Explicit global permission for {0}: {1}."
     ambiguity: "Specify exactly one user; mentions and an OpenID cannot be combined."
     scope_conflict: "Group, C2C and global scopes are mutually exclusive."
+    console_scope_required: "Console commands require --group, --c2c or -g."
+    console_user_required: "Console commands require a user ID."
   preference:
     language: "Current language: {0}"
     set: "Language preference set to {0}."
