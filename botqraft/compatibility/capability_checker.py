@@ -29,22 +29,24 @@ def check_capabilities(logger: Logger, force: bool = False) -> None:
     :param logger: Runtime logger receiving subprocess diagnostics.
     :param force: Ignore the version cache and run the probes again.
     :return: No value is returned.
+    :raises CapabilityCheckError: A reusable success cannot be invalidated or the probes fail.
     """
     versions = {'botqraft': VERSION, 'mcdr': version('mcdreforged')}
     cache_path = _CACHE_PATH.absolute()
-    if not force:
-        try:
-            cached = json.loads(cache_path.read_text(encoding='utf8'))
-        except (OSError, ValueError, UnicodeError):
-            pass
-        else:
-            if isinstance(cached, dict) and cached == versions:
-                return
+    try:
+        cached = json.loads(cache_path.read_text(encoding='utf8'))
+    except (OSError, ValueError):
+        cached = None
+    reusable = cached == versions
+    if reusable and not force:
+        return
 
     # A failed forced check must not leave a previous success reusable.
     try:
         cache_path.unlink(missing_ok=True)
     except OSError as error:
+        if reusable:
+            raise CapabilityCheckError(f'Cannot remove capability cache {cache_path}: {error}') from error
         logger.warning('Cannot remove the old capability cache; this check will not reuse it: %s', error)
 
     logger.info('Checking local BotQraft capabilities (BotQraft %s, MCDR %s)', versions['botqraft'], versions['mcdr'])
