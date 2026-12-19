@@ -5,7 +5,7 @@ from typing_extensions import Self
 
 if TYPE_CHECKING:
     from botqraft.runtime import Runtime
-    from botqraft.message.user import Scene
+    from botqraft.message.user import Route, Scene
 import asyncio
 from collections import deque
 from dataclasses import dataclass
@@ -226,35 +226,30 @@ class ApiClient:
         data = await self._request('GET', '/gateway', operation='gateway discovery', required=('url',))
         return data['url']
 
-    async def send_message(self: Self, scene: str | Scene, conversation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    async def send_message(self: Self, route: Route, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Send a message to a supported QQ conversation without automatic replay.
         
-        :param scene: Supported group or c2c conversation scene.
-        :param conversation: Platform conversation OpenID.
+        :param route: Validated conversation route.
         :param payload: Open QQ message protocol fields.
         :return: Validated platform response containing the sent message identifier.
         """
-        kind = 'groups' if _scene(scene) == 'group' else 'users'
-        return await self._request('POST', f'/v2/{kind}/{_id(conversation, "conversation")}/messages',
+        return await self._request('POST', f'{route.path}/messages',
                                    json=payload, operation='send message', required=('id',))
 
-    async def delete_message(self: Self, scene: str | Scene, conversation: str, id: str) -> None:
+    async def delete_message(self: Self, route: Route, id: str) -> None:
         """Delete a QQ conversation message by its platform identifier.
         
-        :param scene: Supported group or c2c conversation scene.
-        :param conversation: Platform conversation OpenID.
+        :param route: Validated conversation route.
         :param id: Platform message or interaction identifier.
         :return: No return value.
         """
-        kind = 'groups' if _scene(scene) == 'group' else 'users'
-        await self._request('DELETE', f'/v2/{kind}/{_id(conversation, "conversation")}/messages/{_id(id, "message id")}',
+        await self._request('DELETE', f'{route.path}/messages/{_id(id, "message id")}',
                             operation='delete message', allow_empty=True)
 
-    async def upload_media_url(self: Self, scene: str | Scene, conversation: str, file_type: int, url: str, file_name: str | None) -> dict[str, Any]:
+    async def upload_media_url(self: Self, route: Route, file_type: int, url: str, file_name: str | None) -> dict[str, Any]:
         """Ask QQ to download a public URL into the conversation's media store without sending a message.
 
-        :param scene: Supported group or c2c conversation scene; uploads are bound to it.
-        :param conversation: Platform conversation OpenID.
+        :param route: Validated conversation route; uploads are bound to it.
         :param file_type: QQ media type, 1 to 4.
         :param url: Public http(s) media URL.
         :param file_name: Optional file name shown by QQ.
@@ -263,14 +258,13 @@ class ApiClient:
         body = {'file_type': file_type, 'url': url, 'srv_send_msg': False}
         if file_name is not None:
             body['file_name'] = file_name
-        return await self._request('POST', self._media_path(scene, conversation, 'files'), json=body,
+        return await self._request('POST', f'{route.path}/files', json=body,
                                    operation='upload media', required=('file_info',))
 
-    async def upload_prepare(self: Self, scene: str | Scene, conversation: str, file_type: int, file_name: str, digest: Mapping[str, str | int]) -> dict[str, Any]:
+    async def upload_prepare(self: Self, route: Route, file_type: int, file_name: str, digest: Mapping[str, str | int]) -> dict[str, Any]:
         """Start a chunked media upload and return its validated upload plan.
 
-        :param scene: Supported group or c2c conversation scene; uploads are bound to it.
-        :param conversation: Platform conversation OpenID.
+        :param route: Validated conversation route; uploads are bound to it.
         :param file_type: QQ media type, 1 to 4.
         :param file_name: File name shown by QQ.
         :param digest: Whole-file size, md5, sha1 and md5_10m.
@@ -278,7 +272,7 @@ class ApiClient:
         """
         body = {'file_type': file_type, 'file_size': str(digest['size']), 'file_name': file_name,
                 'md5': digest['md5'], 'sha1': digest['sha1'], 'md5_10m': digest['md5_10m']}
-        return await self._request('POST', self._media_path(scene, conversation, 'upload_prepare'), json=body,
+        return await self._request('POST', f'{route.path}/upload_prepare', json=body,
                                    operation='prepare media upload', required=('upload_id',),
                                    validate=lambda data: self._validate_upload_plan(data, int(digest['size'])))
 
@@ -310,11 +304,10 @@ class ApiClient:
             cls = ResultUnknownError if context.sent else NetworkError
             raise cls(f'{operation}: {type(error).__name__}', http_code=status) from None
 
-    async def upload_part_finish(self: Self, scene: str | Scene, conversation: str, upload_id: str, index: int, size: int, md5: str, timeout: float) -> None:
+    async def upload_part_finish(self: Self, route: Route, upload_id: str, index: int, size: int, md5: str, timeout: float) -> None:
         """Confirm that one chunk was stored.
 
-        :param scene: Scene used by upload_prepare.
-        :param conversation: Conversation used by upload_prepare.
+        :param route: Route used by upload_prepare.
         :param upload_id: Upload task identifier.
         :param index: Part index from the upload plan.
         :param size: Actual chunk size in bytes.
@@ -322,21 +315,20 @@ class ApiClient:
         :param timeout: Total seconds allowed for this attempt.
         :return: No return value.
         """
-        await self._request('POST', self._media_path(scene, conversation, 'upload_part_finish'),
+        await self._request('POST', f'{route.path}/upload_part_finish',
                             json={'upload_id': upload_id, 'part_index': index, 'block_size': str(size), 'md5': md5},
                             operation='finish media part', allow_empty=True, timeout=timeout, propagate_cancel=True)
 
-    async def upload_media_merge(self: Self, scene: str | Scene, conversation: str, file_type: int, upload_id: str, file_name: str) -> dict[str, Any]:
+    async def upload_media_merge(self: Self, route: Route, file_type: int, upload_id: str, file_name: str) -> dict[str, Any]:
         """Merge uploaded chunks and return the response containing file_info.
 
-        :param scene: Scene used by upload_prepare.
-        :param conversation: Conversation used by upload_prepare.
+        :param route: Route used by upload_prepare.
         :param file_type: QQ media type, 1 to 4.
         :param upload_id: Upload task identifier.
         :param file_name: File name shown by QQ.
         :return: Validated upload response containing file_info.
         """
-        return await self._request('POST', self._media_path(scene, conversation, 'files'),
+        return await self._request('POST', f'{route.path}/files',
                                    json={'file_type': file_type, 'srv_send_msg': False,
                                          'file_name': file_name, 'upload_id': upload_id},
                                    operation='merge media upload', required=('file_info',))
@@ -374,11 +366,6 @@ class ApiClient:
         """
         await self._request('DELETE', f'/v2/media-images/{_id(image_id, "image id")}/delete',
                             operation='delete markdown image', allow_empty=True)
-
-    @staticmethod
-    def _media_path(scene: str | Scene, conversation: str, endpoint: str) -> str:
-        kind = 'groups' if _scene(scene) == 'group' else 'users'
-        return f'/v2/{kind}/{_id(conversation, "conversation")}/{endpoint}'
 
     @staticmethod
     def _validate_media_image(data: dict[str, Any]) -> str | None:

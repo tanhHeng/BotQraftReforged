@@ -1,5 +1,6 @@
 from typing_extensions import Self
-from typing import Optional
+from typing import NamedTuple, Optional
+from urllib.parse import quote
 
 from botqraft.utils.serializer import QQSerializable, QQStrEnum
 
@@ -8,6 +9,34 @@ class Scene(QQStrEnum):
     """Supported QQ message conversation scenes."""
     GROUP = 'group'
     C2C = 'c2c'
+
+
+class Route(NamedTuple):
+    """A validated QQ conversation; compares equal to the plain ``(scene, conversation)`` tuple."""
+    scene: str
+    conversation: str
+
+    @classmethod
+    def of(cls, scene: Scene | str | None, conversation: str | None, field: str) -> Self:
+        """Validate a conversation route; every send, delete and passive check uses this form.
+        
+        :param scene: Group or c2c scene.
+        :param conversation: Conversation OpenID; whitespace-only values are rejected.
+        :param field: Name of the OpenID field, used in the error message.
+        :return: The canonical route with a plain string scene.
+        :raises ValueError: The scene is unsupported or the OpenID is empty.
+        """
+        if scene not in (Scene.GROUP, Scene.C2C):
+            raise ValueError('Only group and c2c are supported')
+        if not isinstance(conversation, str) or not conversation.strip():
+            raise ValueError(f'{field} must be a non-empty string')
+        return cls(Scene(scene).value, conversation)
+
+    @property
+    def path(self: Self) -> str:
+        """Open API path of this conversation, with the OpenID URL-encoded."""
+        kind = 'groups' if self.scene == Scene.GROUP else 'users'
+        return f'/v2/{kind}/{quote(self.conversation, safe="")}'
 
 
 class MemberRole(QQStrEnum):
@@ -40,10 +69,10 @@ class User(QQSerializable):
             raise ValueError('User requires a real, non-empty official id')
         return self.id
 
-    def route(self: Self) -> tuple[str, str]:
+    def route(self: Self) -> Route:
         """Resolve the supported conversation route from the stored scene and OpenIDs.
         
-        :return: The group or c2c scene and its conversation OpenID; incomplete routing facts raise ValueError.
+        :return: The group or c2c route; incomplete routing facts raise ValueError.
         """
         scene = self.scene
         if scene is None and isinstance(self.user_openid, str) and self.user_openid:
@@ -54,9 +83,10 @@ class User(QQSerializable):
             conversation = self.user_openid
         else:
             raise ValueError('User has no supported QQ conversation scene')
+        # Stored and received users have always accepted any non-empty ID; send targets also reject whitespace via Route.of.
         if not isinstance(conversation, str) or not conversation:
             raise ValueError('User is missing its conversation OpenID')
-        return str(scene.value if isinstance(scene, Scene) else scene), conversation
+        return Route(Scene(scene).value, conversation)
 
 
 class MentionedUser(User):
@@ -76,14 +106,12 @@ class Group(QQSerializable):
         """
         super().__init__(group_openid=group_openid)
 
-    def route(self: Self) -> tuple[str, str]:
+    def route(self: Self) -> Route:
         """Require a usable official group conversation route.
         
-        :return: The group scene and non-empty group OpenID.
+        :return: The group route.
         """
-        if not isinstance(self.group_openid, str) or not self.group_openid:
-            raise ValueError('Group requires a non-empty group_openid')
-        return 'group', self.group_openid
+        return Route.of(Scene.GROUP, self.group_openid, 'group_openid')
 
 
 class C2C(QQSerializable):
@@ -98,11 +126,9 @@ class C2C(QQSerializable):
         """
         super().__init__(user_openid=user_openid)
 
-    def route(self: Self) -> tuple[str, str]:
+    def route(self: Self) -> Route:
         """Require a usable official C2C conversation route.
         
-        :return: The c2c scene and non-empty user OpenID.
+        :return: The c2c route.
         """
-        if not isinstance(self.user_openid, str) or not self.user_openid:
-            raise ValueError('C2C requires a non-empty user_openid')
-        return 'c2c', self.user_openid
+        return Route.of(Scene.C2C, self.user_openid, 'user_openid')

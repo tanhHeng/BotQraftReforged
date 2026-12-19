@@ -20,7 +20,7 @@ from botqraft.event.qq_event import QQEvent
 from botqraft.event.qq_interaction import QQInteraction
 from botqraft.message.message_received import QQMessageReceived
 from botqraft.message.message_receipt import QQMessageReceipt
-from botqraft.message.user import C2C, Group
+from botqraft.message.user import C2C, Group, Route
 from botqraft.message.media import QImage, QMediaBase
 from botqraft.message.qtext.text import QMarkdown, QTextBase, QText, markdown_url
 from botqraft.network.api_client import _InteractionAttempt
@@ -107,28 +107,18 @@ class MessageSender:
         return value
 
     @staticmethod
-    def _route(target: Group | C2C) -> tuple[str, str]:
-        if not isinstance(target, (Group, C2C)):
-            raise TypeError('target must be Group or C2C')
-        scene, conversation = target.route()
-        scene = getattr(scene, 'value', scene)
-        if scene not in ('group', 'c2c'):
-            raise ValueError('Only group and c2c are supported')
-        return scene, MessageSender._string(conversation, 'conversation')
-
-    @staticmethod
-    def _incoming_route(event: QQEvent) -> tuple[str, str]:
+    def _incoming_route(event: QQEvent) -> Route:
         payload = event.raw_payload
         data = payload.get('d')
         if not isinstance(data, dict):
             raise ValueError('event has no object data')
         if payload.get('t') in ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', 'GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
-            return 'group', MessageSender._string(data.get('group_openid'), 'group_openid')
+            return Route.of('group', data.get('group_openid'), 'group_openid')
         if payload.get('t') == 'C2C_MESSAGE_CREATE':
             author = data.get('author')
             if not isinstance(author, dict):
                 raise ValueError('message has no author')
-            return 'c2c', MessageSender._string(author.get('user_openid'), 'user_openid')
+            return Route.of('c2c', author.get('user_openid'), 'user_openid')
         raise ValueError('event does not have a supported message route')
 
     def _ready(self: Self) -> None:
@@ -183,13 +173,13 @@ class MessageSender:
                         'GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
             return
         try:
-            scene, conversation = self._incoming_route(event)
+            route = self._incoming_route(event)
             association = event.raw_payload.get('id') if kind in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE') else event.raw_payload['d'].get('id')
             association = self._string(association, 'passive association id')
         except (ValueError, KeyError):
             return  # Parsing/command-source validation reports malformed incoming facts.
         field = 'event_id' if kind in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE') else 'msg_id'
-        key = (scene, conversation, field, association)
+        key = (*route, field, association)
         now = time.monotonic()
         try:
             platform_time = self._platform_time(event)
@@ -211,7 +201,7 @@ class MessageSender:
         if status == 'error':
             event._passive_deadline = float('-inf')
             return
-        lifetime = self.PASSIVE_LIFETIME[scene]
+        lifetime = self.PASSIVE_LIFETIME[route.scene]
         deadline = min(getattr(event, 'received_at', now) + lifetime,
                        now + lifetime - max(0, -offset))
         with self._lock:
@@ -228,18 +218,17 @@ class MessageSender:
             entry = self._passive[key]
             event._passive_deadline = entry.expires_at
 
-    def _passive_seq(self: Self, scene: str, conversation: str, field: str, association: str, context: QQEvent | None) -> int:
+    def _passive_seq(self: Self, route: Route, field: str, association: str, context: QQEvent | None) -> int:
         if not isinstance(context, QQEvent):
             raise ValueError('passive sending requires the original incoming event')
-        expected_route = self._incoming_route(context)
-        if expected_route != (scene, conversation):
+        if self._incoming_route(context) != route:
             raise ValueError('passive context belongs to a different conversation')
         expected = context.raw_payload.get('id') if field == 'event_id' else context.raw_payload['d'].get('id')
         if expected != association:
             raise ValueError('passive id does not match the original incoming event')
         if getattr(context, '_timestamp_offset', 0) > 15:
             raise ValueError('platform timestamp is more than 15 seconds ahead of local receive time')
-        key = (scene, conversation, field, association)
+        key = (*route, field, association)
         now = time.monotonic()
         with self._lock:
             self._cleanup(now)
@@ -249,11 +238,11 @@ class MessageSender:
             entry.sequence += 1
             return entry.sequence
 
-    def _reference(self: Self, message: QQMessageReceived | QQMessageReceipt | None, scene: str, conversation: str) -> dict[str, str] | None:
+    def _reference(self: Self, message: QQMessageReceived | QQMessageReceipt | None, route: Route) -> dict[str, str] | None:
         if message is None:
             return None
         if isinstance(message, QQMessageReceived):
-            route = self._incoming_route(message)
+            message_route = self._incoming_route(message)
             data = message.raw_payload.get('d', {})
             ext = data.get('message_scene', {}).get('ext') if isinstance(data.get('message_scene'), dict) else None
             index = None
@@ -263,12 +252,12 @@ class MessageSender:
                         index = item.partition('=')[2]
                         break
         elif isinstance(message, QQMessageReceipt):
-            route = (getattr(message.scene, 'value', message.scene), message.conversation)
+            message_route = (message.scene, message.conversation)
             ext = message.raw_response.get('ext_info')
             index = ext.get('ref_idx') if isinstance(ext, dict) else None
         else:
             raise TypeError('refer_msg must be QQMessageReceived, QQMessageReceipt or None')
-        if route != (scene, conversation):
+        if message_route != route:
             raise ValueError('reference belongs to a different conversation')
         return {'message_id': self._string(index, 'reference index')}
 
@@ -288,38 +277,30 @@ class MessageSender:
             self.runtime.logger.warning('QQ does not render QTextAt mentions in plain-text messages yet; combine them into QMarkdown to show @')
         return payload, images
 
-    def send(self: Self, target: Group | C2C, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, msg_id: str | None = None, event_id: str | None = None, passive_context: QQEvent | None = None) -> Future[QQMessageReceipt]:
-        """Validate routing and content synchronously, snapshot the payload, then submit the send operation.
+    def send(self: Self, target: Group | C2C, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None) -> Future[QQMessageReceipt]:
+        """Validate routing and content synchronously, snapshot the payload, then submit an active send.
         
         :param target: Group or C2C conversation target.
         :param message: Literal or typed QQ text, or media uploaded to the target conversation before sending. Existing delayed translation objects are evaluated before payload snapshotting.
         :param refer_msg: Optional received message or receipt reference from the same conversation.
-        :param msg_id: Optional original message ID for a passive reply; mutually exclusive with event_id.
-        :param event_id: Optional original GROUP_ADD_ROBOT or GROUP_MSG_RECEIVE event ID for a passive reply.
-        :param passive_context: Original registered incoming event required when a passive association ID is supplied.
         :return: A future yielding the successful receipt or the network operation exception.
         """
-        scene, conversation = self._route(target)
-        if msg_id is not None and event_id is not None:
-            raise ValueError('msg_id and event_id are mutually exclusive')
-        if msg_id is not None:
-            self._string(msg_id, 'msg_id')
-        if event_id is not None:
-            self._string(event_id, 'event_id')
-            if not isinstance(passive_context, QQEvent) or passive_context.raw_payload.get('t') not in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
-                raise ValueError('event passive sending only supports GROUP_ADD_ROBOT/GROUP_MSG_RECEIVE')
-        if passive_context is not None and msg_id is None and event_id is None:
-            raise ValueError('passive context requires msg_id or event_id')
+        if not isinstance(target, (Group, C2C)):
+            raise TypeError('target must be Group or C2C')
+        return self._send(target.route(), message, refer_msg=refer_msg)
+
+    def _send(self: Self, route: Route, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, msg_id: str | None = None, event_id: str | None = None, passive_context: QQEvent | None = None) -> Future[QQMessageReceipt]:
+        # Passive callers pass exactly one validated association ID together with its original event.
         media = message if isinstance(message, QMediaBase) else None
         payload, images = ({}, {}) if media is not None else self._content(message)
-        reference = self._reference(refer_msg, scene, conversation)
+        reference = self._reference(refer_msg, route)
         if reference is not None:
             payload['message_reference'] = reference
         self._ready()
         deadline = None
         if msg_id is not None or event_id is not None:
             field, association = ('msg_id', msg_id) if msg_id is not None else ('event_id', event_id)
-            sequence = self._passive_seq(scene, conversation, field, association, passive_context)
+            sequence = self._passive_seq(route, field, association, passive_context)
             deadline = passive_context._passive_deadline
             payload[field] = association
             if msg_id is not None:
@@ -330,13 +311,13 @@ class MessageSender:
             try:
                 if media is not None:
                     payload['msg_type'] = 7
-                    payload['media'] = {'file_info': await self._upload_media(scene, conversation, media)}
+                    payload['media'] = {'file_info': await self._upload_media(route, media)}
                 if images:
                     payload['markdown']['content'] = await self._upload_markdown_images(payload['markdown']['content'], images, stored)
                 if (media is not None or images) and deadline is not None and time.monotonic() >= deadline:
                     raise PassiveReplyExpiredError('passive reply window ended during media upload')
-                raw = await self.runtime.api_client.send_message(scene, conversation, payload)
-                return QQMessageReceipt(raw, scene, conversation)
+                raw = await self.runtime.api_client.send_message(route, payload)
+                return QQMessageReceipt(raw, *route)
             finally:
                 if stored:
                     # Shielded so cancelling the send still attempts every deletion; the task set keeps it alive.
@@ -345,7 +326,7 @@ class MessageSender:
                     cleanup.add_done_callback(self._image_cleanups.discard)
                     await asyncio.shield(cleanup)
 
-        return self.runtime.network_loop.submit(send_snapshot(), operation=f'send {scene} message')
+        return self.runtime.network_loop.submit(send_snapshot(), operation=f'send {route.scene} message')
 
     async def _upload_markdown_images(self: Self, content: str, images: dict[str, QImage], stored: list[str]) -> str:
         """Upload the images still referenced by content to the QQ media store and substitute their references.
@@ -377,14 +358,14 @@ class MessageSender:
             except Exception as error:
                 self.runtime.logger.warning('Could not delete Markdown image %s from the QQ media store: %s', image_id, error)
 
-    async def _upload_media(self: Self, scene: str, conversation: str, media: QMediaBase) -> str:
+    async def _upload_media(self: Self, route: Route, media: QMediaBase) -> str:
         api = self.runtime.api_client
         if media.url is not None:
-            return (await api.upload_media_url(scene, conversation, media.file_type, media.url, media.name))['file_info']
+            return (await api.upload_media_url(route, media.file_type, media.url, media.name))['file_info']
         reader = media._open()
         try:
             digest = await asyncio.to_thread(reader.digest)
-            plan = await api.upload_prepare(scene, conversation, media.file_type, media.name, digest)
+            plan = await api.upload_prepare(route, media.file_type, media.name, digest)
             parts = sorted(plan.get('parts', []), key=lambda part: part['index'])
             config = plan.get('upload_config', {})
             retry_timeout = config.get('retry_timeout', 300)
@@ -398,9 +379,9 @@ class MessageSender:
                 url = part['presigned_url']
                 await self._retry_upload_step(lambda timeout: api.upload_part(url, chunk, timeout), retry_timeout, retry_delay)
                 await self._retry_upload_step(
-                    lambda timeout: api.upload_part_finish(scene, conversation, plan['upload_id'], part['index'], len(chunk), chunk_md5, timeout),
+                    lambda timeout: api.upload_part_finish(route, plan['upload_id'], part['index'], len(chunk), chunk_md5, timeout),
                     retry_timeout, retry_delay)
-            return (await api.upload_media_merge(scene, conversation, media.file_type, plan['upload_id'], media.name))['file_info']
+            return (await api.upload_media_merge(route, media.file_type, plan['upload_id'], media.name))['file_info']
         finally:
             await asyncio.to_thread(reader.close)
 
@@ -440,9 +421,7 @@ class MessageSender:
             refer_msg = origin
         elif refer_msg is False:
             refer_msg = None
-        scene, conversation = self._incoming_route(origin)
-        target = Group(conversation) if scene == 'group' else C2C(conversation)
-        return self.send(target, message, refer_msg=refer_msg, msg_id=msg_id, passive_context=origin)
+        return self._send(self._incoming_route(origin), message, refer_msg=refer_msg, msg_id=msg_id, passive_context=origin)
 
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None) -> Future[QQMessageReceipt]:
         """Submit a passive group reply associated with an original supported relationship event.
@@ -454,10 +433,9 @@ class MessageSender:
         """
         if not isinstance(event, QQEvent) or event.raw_payload.get('t') not in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
             raise TypeError('reply_event requires GROUP_ADD_ROBOT or GROUP_MSG_RECEIVE QQEvent')
-        scene, conversation = self._incoming_route(event)
+        route = self._incoming_route(event)
         event_id = self._string(event.raw_payload.get('id'), 'event_id')
-        return self.send(Group(group_openid=conversation), message, refer_msg=refer_msg,
-                         event_id=event_id, passive_context=event)
+        return self._send(route, message, refer_msg=refer_msg, event_id=event_id, passive_context=event)
 
     def delete_message(self: Self, message: QQMessageReceived | QQMessageReceipt) -> Future[None]:
         """Validate message routing facts and submit deletion of a received or sent message.
@@ -466,19 +444,16 @@ class MessageSender:
         :return: A future completed with None on successful deletion or with the operation exception.
         """
         if isinstance(message, QQMessageReceived):
-            scene, conversation = self._incoming_route(message)
+            route = self._incoming_route(message)
             id = self._string(message.raw_payload['d'].get('id'), 'message id')
         elif isinstance(message, QQMessageReceipt):
-            scene, conversation = getattr(message.scene, 'value', message.scene), message.conversation
+            route = Route.of(message.scene, message.conversation, 'conversation')
             id = self._string(message.raw_response.get('id'), 'message id')
         else:
             raise TypeError('delete_message requires QQMessageReceived or QQMessageReceipt')
-        self._string(conversation, 'conversation')
-        if scene not in ('group', 'c2c'):
-            raise ValueError('Only group and c2c are supported')
         self._ready()
-        return self.runtime.network_loop.submit(self.runtime.api_client.delete_message(scene, conversation, id),
-                                                operation=f'delete {scene} message')
+        return self.runtime.network_loop.submit(self.runtime.api_client.delete_message(route, id),
+                                                operation=f'delete {route.scene} message')
 
     def delete_message_with_id(self: Self, target: Group | C2C, id: str) -> Future[None]:
         """Validate a target and explicit message ID, then submit deletion.
@@ -487,11 +462,13 @@ class MessageSender:
         :param id: Non-empty official message ID to delete.
         :return: A future completed with None on successful deletion or with the operation exception.
         """
-        scene, conversation = self._route(target)
+        if not isinstance(target, (Group, C2C)):
+            raise TypeError('target must be Group or C2C')
+        route = target.route()
         id = self._string(id, 'message id')
         self._ready()
-        return self.runtime.network_loop.submit(self.runtime.api_client.delete_message(scene, conversation, id),
-                                                operation=f'delete {scene} message')
+        return self.runtime.network_loop.submit(self.runtime.api_client.delete_message(route, id),
+                                                operation=f'delete {route.scene} message')
 
     def respond_interaction(self: Self, event: QQInteraction, code: Enum | int) -> Future[None]:
         """Validate and submit one response for an interaction ID.
