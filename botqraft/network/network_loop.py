@@ -112,6 +112,9 @@ class NetworkLoop:
 
         async def execute() -> None:
             nonlocal started
+            # Cancellation can race task creation, before the queued Task.cancel runs.
+            if future.cancelled():
+                return
             started = True
             try:
                 result = await coroutine

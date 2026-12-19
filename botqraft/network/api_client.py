@@ -8,6 +8,7 @@ if TYPE_CHECKING:
     from botqraft.message.user import Scene
 import asyncio
 from collections import deque
+from dataclasses import dataclass
 import json as json_module
 import math
 import time
@@ -78,6 +79,11 @@ def _scene(scene: str | Scene) -> str:
     return scene
 
 
+@dataclass
+class _InteractionAttempt:
+    sent: bool = False
+
+
 class ApiClient:
     BASE_URL = 'https://api.bot.qq.com'
 
@@ -107,8 +113,12 @@ class ApiClient:
         trace = aiohttp.TraceConfig()
 
         async def headers_sent(session: aiohttp.ClientSession, context: SimpleNamespace, params: aiohttp.TraceRequestHeadersSentParams) -> None:
-            if context.trace_request_ctx is not None:
-                context.trace_request_ctx.sent = True
+            request = context.trace_request_ctx
+            if request is not None:
+                # aiohttp 3.14.4 (client.py:739-921) retries PUT on disconnect. Never replay an acknowledgement.
+                if isinstance(request, _InteractionAttempt) and request.sent:
+                    raise ResultUnknownError('respond interaction disconnected after sending headers')
+                request.sent = True
 
         trace.on_request_headers_sent.append(headers_sent)
         self._session = aiohttp.ClientSession(trace_configs=[trace])
@@ -126,7 +136,8 @@ class ApiClient:
 
     async def _request(self: Self, method: str, path: str, *, json: Mapping[str, Any] | None = None, params: Mapping[str, str | int | float] | None = None, credential: bool = False,
                        operation: str, allow_empty: bool = False, required: Sequence[str] = (), validate: Callable[[dict[str, Any]], str | None] | None = None,
-                       timeout: float | None = None, propagate_cancel: bool = False) -> dict[str, Any]:
+                       timeout: float | None = None, propagate_cancel: bool = False,
+                       interaction: _InteractionAttempt | None = None) -> dict[str, Any]:
         if self._session is None or self._closed:
             raise RuntimeError('ApiClient is not open')
         token = None if credential else await self.token_provider.get_token()
@@ -136,7 +147,7 @@ class ApiClient:
             headers['Authorization'] = 'QQBot ' + token
         config = self.runtime.get_config()
         timeout = aiohttp.ClientTimeout(total=config.http.timeout if timeout is None else timeout)
-        context = SimpleNamespace(sent=False)
+        context = interaction if interaction is not None else SimpleNamespace(sent=False)
         status = None
         trace_id = None
         modifying = method != 'GET'
@@ -406,15 +417,16 @@ class ApiClient:
                 return 'invalid upload_config.' + key
         return None
 
-    async def respond_interaction(self: Self, id: str, code: int) -> None:
+    async def respond_interaction(self: Self, id: str, code: int, *, attempt: _InteractionAttempt | None = None) -> None:
         """Submit a platform interaction response code.
         
         :param id: Platform message or interaction identifier.
         :param code: QQ interaction response code.
+        :param attempt: Tracks transmission of the acknowledgement separately from token acquisition.
         :return: No return value.
         """
         await self._request('PUT', f'/interactions/{_id(id, "interaction id")}', json={'code': code},
-                            operation='respond interaction', allow_empty=True)
+                            operation='respond interaction', allow_empty=True, interaction=attempt or _InteractionAttempt())
 
     @staticmethod
     def _delay(history: deque[float], limit: int) -> float:

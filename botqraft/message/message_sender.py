@@ -23,7 +23,8 @@ from botqraft.message.message_receipt import QQMessageReceipt
 from botqraft.message.user import C2C, Group
 from botqraft.message.media import QImage, QMediaBase
 from botqraft.message.qtext.text import QMarkdown, QTextBase, QText, markdown_url
-from botqraft.network.exception import NetworkError, NotReadyError, ResultUnknownError
+from botqraft.network.api_client import _InteractionAttempt
+from botqraft.network.exception import NetworkError, NotReadyError, PlatformError, ResultUnknownError
 from botqraft.utils.exception import PassiveReplyExpiredError
 
 
@@ -49,7 +50,7 @@ class MessageSender:
         self._lock = RLock()
         self._passive = {}
         self._expirations = []
-        self._interactions = set()
+        self._interactions: dict[str, float | None] = {}
         self._expiry_timer = None
         self._timer_generation = 0
         self._closed = False
@@ -65,8 +66,12 @@ class MessageSender:
             return self._time_observation
 
     def _arm_expiry(self: Self) -> None:
+        if self._expiry_timer is not None and self._expirations[0][0] < self._timer_deadline:
+            self._expiry_timer.cancel()
+            self._expiry_timer = None
         if not self._closed and self._expiry_timer is None and self._expirations:
-            delay = max(0, self._expirations[0][0] - time.monotonic())
+            self._timer_deadline = self._expirations[0][0]
+            delay = max(0, self._timer_deadline - time.monotonic())
             self._timer_generation += 1
             self._expiry_timer = Timer(delay, self._expire_passive, args=(self._timer_generation,))
             self._expiry_timer.daemon = True
@@ -92,6 +97,7 @@ class MessageSender:
                 self._expiry_timer.cancel()
                 self._expiry_timer = None
             self._passive.clear()
+            self._interactions.clear()
             self._expirations.clear()
 
     @staticmethod
@@ -132,6 +138,10 @@ class MessageSender:
     def _cleanup(self: Self, now: float) -> None:
         while self._expirations and self._expirations[0][0] <= now:
             expiry, key = heapq.heappop(self._expirations)
+            if key[0] == 'interaction':
+                if self._interactions.get(key[1]) == expiry:
+                    del self._interactions[key[1]]
+                continue
             entry = self._passive.get(key)
             if entry is not None and entry.expires_at == expiry:
                 del self._passive[key]
@@ -488,7 +498,7 @@ class MessageSender:
         
         :param event: Received QQ interaction with a valid original interaction ID.
         :param code: An integer from 0 through 5 or an enum with such an integer value; booleans are rejected.
-        :return: A future completed with None on success. Definitely unsent failures release the ID; an unknown network result retains it.
+        :return: A future completed with None on success. Success and uncertain PUT outcomes reserve the ID for 300 seconds.
         """
         if not isinstance(event, QQInteraction):
             raise TypeError('respond_interaction requires QQInteraction')
@@ -499,28 +509,48 @@ class MessageSender:
         id = self._string(data.get('id') if isinstance(data, dict) else None, 'interaction id')
         self._ready()
         with self._lock:
+            self._cleanup(time.monotonic())
             if id in self._interactions:
                 raise ValueError('this interaction response is already submitted')
-            self._interactions.add(id)
+            self._interactions[id] = None
+        started = cancelled = False
+
+        def release_unstarted(done: Future[None]) -> None:
+            nonlocal cancelled
+            if done.cancelled():
+                with self._lock:
+                    if not started:
+                        cancelled = True
+                        self._interactions.pop(id, None)
 
         async def respond_snapshot() -> None:
+            nonlocal started
+            with self._lock:
+                if cancelled:
+                    return
+                started = True
+            attempt = _InteractionAttempt()
+            rejected = False
             try:
-                await self.runtime.api_client.respond_interaction(id, value)
-            except asyncio.CancelledError:
-                # ApiClient converts cancellation after transmission to UNKNOWN;
-                # plain cancellation here is therefore definitely pre-transmission.
+                await self.runtime.api_client.respond_interaction(id, value, attempt=attempt)
+            except PlatformError:
+                rejected = True
+                raise
+            finally:
                 with self._lock:
-                    self._interactions.discard(id)
-                raise
-            except NetworkError as error:
-                if not isinstance(error, ResultUnknownError):
-                    with self._lock:
-                        self._interactions.discard(id)
-                raise
+                    if rejected or not attempt.sent or self._closed:
+                        self._interactions.pop(id, None)
+                    else:
+                        expiry = time.monotonic() + 300
+                        self._interactions[id] = expiry
+                        heapq.heappush(self._expirations, (expiry, ('interaction', id)))
+                        self._arm_expiry()
 
         try:
-            return self.runtime.network_loop.submit(respond_snapshot(), operation='respond interaction')
+            future = self.runtime.network_loop.submit(respond_snapshot(), operation='respond interaction')
         except BaseException:
             with self._lock:
-                self._interactions.discard(id)
+                self._interactions.pop(id, None)
             raise
+        future.add_done_callback(release_unstarted)
+        return future
