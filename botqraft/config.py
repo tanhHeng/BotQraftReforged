@@ -153,22 +153,23 @@ class ConfigManager(MCDReforgedConfigManager):
             raise ValueError('BotQraft configuration must be a mapping')
         if any(key in data and not isinstance(data[key], dict) for key in ('gateway', 'http', 'permission', 'debug')):
             raise ValueError('Nested configuration sections must be mappings')
-        unknown = [False]
-        if isinstance(data, dict) and isinstance(data.get('debug'), dict):
-            known = {option.name.lower() for option in DebugOption} | {'raw_response'}
-            if any(name not in known for name in data['debug']):
-                unknown[0] = True
-                data = dict(data, debug={name: value for name, value in data['debug'].items() if name in known})
-        if isinstance(data, dict) and isinstance(data.get('http'), dict) and type(data['http'].get('timeout')) is bool:
+        unknown = False
+        known = {option.name.lower() for option in DebugOption} | {'raw_response'}
+        debug = data.get('debug', {})
+        if any(name not in known for name in debug):
+            unknown = True
+            data = dict(data, debug={name: value for name, value in debug.items() if name in known})
+        if type(data.get('http', {}).get('timeout')) is bool:
             raise ValueError('http.timeout must be a number, not bool')
         def redundant(*_: object) -> None:
-            unknown[0] = True
+            nonlocal unknown
+            unknown = True
         try:
             result = Config.deserialize(data, redundancy_callback=redundant, **kwargs)
         except Exception:
             # Native exceptions may embed raw data. Never propagate credentials or unknown values.
             raise ValueError('Invalid BotQraft configuration: check field types and QQ constraints') from None
-        if unknown[0]:
+        if unknown:
             self.logger.warning('Unknown BotQraft configuration fields were ignored')
         return result
 
@@ -192,11 +193,6 @@ class ConfigManager(MCDReforgedConfigManager):
             if candidate_storage.file_presents():
                 with open(self.path, encoding='utf8') as stream:
                     raw = YAML(typ='safe').load(stream)
-                if not isinstance(raw, dict):
-                    raise ValueError()
-                for key in ('gateway', 'http', 'permission', 'debug'):
-                    if key in raw and not isinstance(raw[key], dict):
-                        raise ValueError()
                 # Validate supplied fields before native missing-option repair can replace malformed mappings.
                 self._deserialize(raw)
             missing = candidate_storage.read_config(allowed_missing_file, save_on_missing=False)
