@@ -384,7 +384,8 @@ class ApiClient:
             if len(parts) != -(-size // block_size):
                 return 'upload parts do not cover the file'
         # Docs say parts start at 0, but the live platform starts at 1; accept either contiguous run.
-        ordered = sorted(parts, key=lambda part: part['index'])
+        # The plan keeps the sorted list, so callers upload in index order without sorting again.
+        ordered = data['parts'] = sorted(parts, key=lambda part: part['index'])
         first = ordered[0]['index'] if ordered else 0
         for position, part in enumerate(ordered):
             if first not in (0, 1) or part['index'] != first + position:

@@ -366,7 +366,7 @@ class MessageSender:
         try:
             digest = await asyncio.to_thread(reader.digest)
             plan = await api.upload_prepare(route, media.file_type, media.name, digest)
-            parts = sorted(plan.get('parts', []), key=lambda part: part['index'])
+            parts = plan['parts']
             config = plan.get('upload_config', {})
             retry_timeout = config.get('retry_timeout', 300)
             retry_delay = config.get('retry_delay', 1)
