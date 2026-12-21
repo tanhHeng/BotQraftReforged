@@ -43,7 +43,6 @@ def make_packed_plugin(args: PackArgs, *, quiet: bool = False) -> None:
     
     :param args: Native packaging options for input, output, archive naming and ignores.
     :param quiet: Whether to suppress native packaging progress output.
-    :return: No return value.
     """
     # Native packing only prints and returns on bad input; raise so the CLI exits non-zero.
     input_dir = Path(args.input)

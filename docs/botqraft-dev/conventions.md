@@ -22,7 +22,7 @@
 - `:raises ExceptionType:` 记录明确的异常条件。
 
 类型以函数签名为准，所以 docstring 里不写 `:type:` 与 `:rtype:`。
-没有参数的函数省略参数区块。只会以抛出异常来拒绝调用的操作，只记录异常条件。
+没有参数的函数省略参数区块，返回 `None` 的函数省略 `:return:`。只会以抛出异常来拒绝调用的操作，只记录异常条件。
 
 ```python
 def escape_markdown(text: str) -> str:

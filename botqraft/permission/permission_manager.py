@@ -24,7 +24,7 @@ def subject_user(subject: User | QQCommandSource) -> User:
     """Extract a QQ user from a user instance or QQ command source.
     
     :param subject: QQ user or command source whose identity or authority is evaluated.
-    :return: Result of the operation.
+    :return: The supplied user or the user who issued the QQ command.
     """
     from botqraft.message.user import User
     from botqraft.command.command_source import QQCommandSource
@@ -40,7 +40,7 @@ def encode_identity(user: User, *, global_scope: bool = False) -> str:
     
     :param user: QQ user containing a real identity and supported route.
     :param global_scope: Whether the grant applies across conversations instead of the current route.
-    :return: Result of the operation.
+    :return: A permission key containing the escaped user ID and either the global prefix or the scene and escaped conversation ID.
     """
     identity = user.require_identity()
     if global_scope:
@@ -93,7 +93,6 @@ class PermissionManager(NativePermissionManager):
         
         :param runtime: Runtime providing configuration, known users and logging.
         :param path: Permission YAML file path.
-        :return: No return value.
         """
         self.runtime = runtime
         self.path = str(path)
@@ -110,7 +109,7 @@ class PermissionManager(NativePermissionManager):
         
         :param subject: QQ user or command source whose identity or authority is evaluated.
         :param global_scope: Whether the grant applies across conversations instead of the current route.
-        :return: Result of the operation.
+        :return: The subject's global permission key or the key for the current conversation.
         """
         if type(global_scope) is not bool:
             raise TypeError('global_scope must be bool')
@@ -120,7 +119,6 @@ class PermissionManager(NativePermissionManager):
         """Validate and load permission storage, saving missing native defaults when needed.
         
         :param allowed_missing_file: Whether a missing permission file may be initialized.
-        :return: No return value.
         """
         candidate = self._new_storage()
         if candidate.file_presents():
@@ -154,7 +152,7 @@ class PermissionManager(NativePermissionManager):
         """Recognize console authority or configured global super-administrator identities.
         
         :param subject: QQ user or command source whose identity or authority is evaluated.
-        :return: Result of the operation.
+        :return: True for the console or a user whose identity is in the configured super-administrator list.
         """
         from botqraft.command.command_source import ConsoleSource
         if isinstance(subject, ConsoleSource):
@@ -201,7 +199,6 @@ class PermissionManager(NativePermissionManager):
         :param subject: QQ user or command source whose identity or authority is evaluated.
         :param value: Native numeric level, level name or PermissionLevelItem.
         :param global_scope: Whether the grant applies across conversations instead of the current route.
-        :return: No return value.
         """
         if type(global_scope) is not bool:
             raise TypeError('global_scope must be bool')
@@ -213,7 +210,6 @@ class PermissionManager(NativePermissionManager):
         
         :param subject: QQ user or command source whose identity or authority is evaluated.
         :param global_scope: Whether the grant applies across conversations instead of the current route.
-        :return: No return value.
         """
         if type(global_scope) is not bool:
             raise TypeError('global_scope must be bool')
@@ -250,7 +246,6 @@ class PermissionManager(NativePermissionManager):
         """Remove all native permission entries for a validated identity and save.
         
         :param player: Canonical encoded QQ permission identity.
-        :return: No return value.
         """
         self._replace_grant(player, None)
         self.runtime.logger.mdebug('Removed QQ permission identity {}'.format(player))
@@ -267,7 +262,6 @@ class PermissionManager(NativePermissionManager):
         
         :param player: Canonical encoded QQ permission identity.
         :param new_level: Replacement native numeric level, name or level item.
-        :return: No return value.
         """
         level = self._level(new_level)
         self._replace_grant(player, level)
@@ -277,7 +271,6 @@ class PermissionManager(NativePermissionManager):
         """Set and save the default native permission level.
         
         :param level: Native numeric level, name or level item to use as the default.
-        :return: No return value.
         """
         level = self._level(level)
         with self._lock:

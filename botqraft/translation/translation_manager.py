@@ -24,20 +24,16 @@ TranslationOption: TypeAlias = TranslationParameter | LanguageFallbackHandler
 
 class TranslationManager(NativeTranslationManager):
     def __init__(self: Self, runtime: 'Runtime') -> None:
-        """Bind translation lookup to a standalone runtime.
+        """Bind translation lookup to the runtime without loading plugin translations.
         
         :param runtime: Runtime supplying the logger, language and plugin translations.
-        :return: Initialize the manager without loading plugin translations.
         """
         super().__init__(runtime.logger)
         self.runtime = runtime
         self._tls = threading.local()
 
     def load_translations(self: Self) -> None:
-        """Load native and bundled BotQraft language resources.
-        
-        :return: Update the manager's translation storage and available languages.
-        """
+        """Load native and bundled BotQraft translations and update the available languages."""
         # Reused native managers and plugins retain their native translated log keys.
         super().load_translations()
         for resource in files('botqraft').joinpath('resources/lang').iterdir():

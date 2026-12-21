@@ -21,7 +21,6 @@ class KnownUserStore:
         
         :param runtime: Runtime owning this persistent known-user store.
         :param path: Known-user JSON storage path.
-        :return: No return value.
         """
         self.runtime = runtime
         self.path = Path(path)
@@ -29,10 +28,7 @@ class KnownUserStore:
         self._lock = threading.RLock()
 
     def load(self: Self) -> None:
-        """Load validated C2C identities, preserving malformed files instead of replacing them.
-        
-        :return: No return value.
-        """
+        """Load validated C2C identities, preserving malformed files instead of replacing them."""
         from botqraft.message.user import User
         if not self.path.is_file():
             with self._lock:

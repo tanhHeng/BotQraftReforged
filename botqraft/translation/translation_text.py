@@ -20,7 +20,6 @@ class QQTranslationText(QTextBase):
         :param args: Positional formatting values, including delayed QQ text.
         :param markdown: Force a Markdown result while preserving the template's markup.
         :param kwargs: Named formatting values and native translation options.
-        :return: Initialize a delayed message without resolving its language.
         """
         self.manager = manager
         self.translation_key = translation_key

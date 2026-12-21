@@ -23,7 +23,6 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         
         :param plugin_manager: Manager owning the record.
         :param file_path: Plugin file or directory to load.
-        :return: No value is returned.
         """
         Plugin.__init__(self, plugin_manager)
         self.file_path = Path(file_path)
@@ -68,7 +67,6 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         
         :param event: Event object or identifier.
         :param listener: Listener associated with this plugin.
-        :return: No value is returned.
         """
         if self.in_states({PluginState.LOADING}):
             self.decorated_event_listeners.append((normalize_event_id(event), listener))

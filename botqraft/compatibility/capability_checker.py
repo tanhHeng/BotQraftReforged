@@ -28,7 +28,6 @@ def check_capabilities(logger: Logger, force: bool = False) -> None:
     
     :param logger: Runtime logger receiving subprocess diagnostics.
     :param force: Ignore the version cache and run the probes again.
-    :return: No value is returned.
     :raises CapabilityCheckError: A reusable success cannot be invalidated or the probes fail.
     """
     versions = {'botqraft': VERSION, 'mcdr': version('mcdreforged')}

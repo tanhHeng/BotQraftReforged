@@ -56,7 +56,6 @@ class PluginManager(NativePluginManager):
         """Initialize native plugin collections and BotQraft operation scheduling.
         
         :param runtime: Runtime providing executors, configuration and logging.
-        :return: No value is returned.
         """
         self.runtime = runtime
         self.logger = runtime.logger
@@ -126,10 +125,7 @@ class PluginManager(NativePluginManager):
         self.runtime.on_registry_changed()
 
     def register_builtin_plugins(self: Self) -> None:
-        """Load and register the BotQraft and Python built-in plugins.
-        
-        :return: No value is returned.
-        """
+        """Load and register the BotQraft and Python built-in plugins."""
         from .type.builtin_plugin import CorePlugin, PythonPlugin
         for plugin in (CorePlugin(self), PythonPlugin(self)):
             self._PluginManager__add_plugin(plugin)
@@ -204,7 +200,6 @@ class PluginManager(NativePluginManager):
         """Cancel or fail outstanding plugin operations during shutdown.
         
         :param error: Failure to assign to pending operations, or None to cancel them.
-        :return: No value is returned.
         """
         with self._operation_lock:
             pending = tuple(self._operation_futures)
@@ -223,7 +218,6 @@ class PluginManager(NativePluginManager):
         :param dispatch_policy: Native executor scheduling policy.
         :param block: Wait for all dispatched listeners to finish.
         :param exclude_legacy: Skip listeners already delivered through a legacy callback path.
-        :return: No value is returned.
         """
         executor = self.runtime.sync_task_executor
         on_thread = executor.is_on_thread()

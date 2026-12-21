@@ -19,7 +19,6 @@ class AccessTokenProvider:
         
         :param runtime: Runtime supplying application credentials and protocol services.
         :param request: Internal HTTP request coroutine callable returning a JSON response mapping.
-        :return: No return value.
         """
         self.runtime = runtime
         self._request = request
@@ -43,7 +42,6 @@ class AccessTokenProvider:
         """Expire the cached token only if it matches the rejected credential.
         
         :param token: Rejected token to invalidate if still current.
-        :return: No return value.
         """
         if token == self._token:
             self._expires_at = 0.0
@@ -104,10 +102,7 @@ class AccessTokenProvider:
         self.runtime.network_loop.submit(self.get_token(), operation='access token refresh')
 
     async def close(self: Self) -> None:
-        """Cancel scheduled refresh work and discard cached credentials.
-        
-        :return: No return value.
-        """
+        """Cancel scheduled refresh work and discard cached credentials."""
         self._closed = True
         if self._timer is not None:
             self._timer.cancel()

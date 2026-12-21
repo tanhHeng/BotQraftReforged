@@ -36,7 +36,6 @@ class ConsoleSuggestionSource(ConsoleSource):
         
         :param message: Completion diagnostic that is intentionally not emitted.
         :param kwargs: Reply callback options that are intentionally ignored.
-        :return: No value is returned.
         """
         return None
 
@@ -46,7 +45,6 @@ class CommandManager(NativeCommandManager):
         """Initialize native command traversal for a BotQraft runtime.
         
         :param runtime: Runtime providing plugins, translations and logging.
-        :return: No value is returned.
         """
         self.runtime = runtime
         self.logger = runtime.logger
@@ -66,7 +64,6 @@ class CommandManager(NativeCommandManager):
         
         :param command: Command text to parse.
         :param source: QQ command source owned by this runtime.
-        :return: No value is returned.
         """
         if not isinstance(command, str):
             raise TypeError('command must be str')
@@ -168,7 +165,6 @@ class CommandManager(NativeCommandManager):
         
         :param command: Administration command text to parse.
         :param source: Console source owned by this runtime.
-        :return: No value is returned.
         """
         if not isinstance(source, ConsoleSource) or source._runtime is not self.runtime:
             raise TypeError('Console execution requires this Runtime console source')

@@ -32,7 +32,7 @@ def sanitize(value: object, secrets: Iterable[str] = ()) -> str:
     
     :param value: Protocol evidence to render as sanitized text.
     :param secrets: Nonempty credentials in longest-first replacement order.
-    :return: Result of the operation.
+    :return: Text with supplied secrets and recognized credential values replaced by [REDACTED].
     """
     text = str(value)
     for secret in secrets:
@@ -56,7 +56,6 @@ class NetworkError(RuntimeError):
         :param message: Sanitized platform error message.
         :param trace_id: Sanitized platform trace identifier.
         :param retry_after: Platform retry delay in seconds, when available.
-        :return: No return value.
         """
         self.reason = reason
         self.category = category
@@ -96,7 +95,6 @@ class ResultUnknownError(NetworkError):
         
         :param reason: Sanitized human-readable failure reason.
         :param evidence: Typed optional HTTP and business failure evidence.
-        :return: No return value.
         """
         evidence['category'] = ErrorCategory.UNKNOWN
         super().__init__(reason, **evidence)
@@ -118,7 +116,6 @@ class GatewayError(NetworkError):
         :param close_code: Websocket close code, when available.
         :param recoverable: Whether this gateway failure permits establishing a new session.
         :param evidence: Typed optional HTTP and business failure evidence.
-        :return: No return value.
         """
         self.close_code = close_code
         self.recoverable = recoverable

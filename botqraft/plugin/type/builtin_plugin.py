@@ -19,7 +19,6 @@ class BuiltinPlugin(Plugin, NativeBuiltinPlugin):
         
         :param plugin_manager: Manager owning the record.
         :param metadata: Metadata fields with open JSON-compatible values, or a native metadata model.
-        :return: No value is returned.
         """
         Plugin.__init__(self, plugin_manager)
         self._set_metadata(Metadata.create(metadata, plugin=self))
@@ -30,15 +29,11 @@ class CorePlugin(BuiltinPlugin):
         """Initialize the BotQraft administration plugin.
         
         :param plugin_manager: Manager owning the record.
-        :return: No value is returned.
         """
         super().__init__(plugin_manager, {'id': 'botqraft', 'version': VERSION, 'name': 'BotQraft', 'dependencies': {'python': '*'}})
 
     def load(self: Self) -> None:
-        """Register the BotQraft administration commands.
-        
-        :return: No value is returned.
-        """
+        """Register the BotQraft administration commands."""
         from botqraft.plugin.builtin.botqraft import register
         self.runtime.builtin_command_root = register(self.server_interface)
 
@@ -48,13 +43,9 @@ class PythonPlugin(BuiltinPlugin, NativePythonPlugin):
         """Initialize the native Python runtime plugin record.
         
         :param plugin_manager: Manager owning the record.
-        :return: No value is returned.
         """
         BuiltinPlugin.__init__(self, plugin_manager, METADATA)
 
     def load(self: Self) -> None:
-        """Log the available Python runtime plugin.
-        
-        :return: No value is returned.
-        """
+        """Log the available Python runtime plugin."""
         self.runtime.logger.info('Python runtime: %s', self.get_meta_name())

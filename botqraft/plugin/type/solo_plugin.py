@@ -18,7 +18,6 @@ class SoloPlugin(RegularPlugin, NativeSoloPlugin):
         
         :param plugin_manager: Manager owning the record.
         :param file_path: Plugin file to load.
-        :return: No value is returned.
         """
         super().__init__(plugin_manager, file_path)
         self.module_name = f'BOTQRAFT_SOLO_PLUGIN@{self.plugin_path}'

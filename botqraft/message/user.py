@@ -102,7 +102,6 @@ class Group(QQSerializable):
         """Create a group target using its conversation OpenID.
         
         :param group_openid: The optional official group OpenID; route requires it to be non-empty.
-        :return: The method returns no value.
         """
         super().__init__(group_openid=group_openid)
 
@@ -122,7 +121,6 @@ class C2C(QQSerializable):
         """Create a C2C target using its conversation OpenID.
         
         :param user_openid: The optional official C2C user OpenID; route requires it to be non-empty.
-        :return: The method returns no value.
         """
         super().__init__(user_openid=user_openid)
 

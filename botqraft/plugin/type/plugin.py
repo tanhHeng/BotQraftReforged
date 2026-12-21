@@ -24,7 +24,6 @@ class Plugin(AbstractPlugin):
         """Initialize a plugin record owned by a BotQraft manager.
         
         :param plugin_manager: Manager providing the runtime and registry storage.
-        :return: No value is returned.
         """
         self.plugin_manager = plugin_manager
         self.runtime = plugin_manager.runtime
@@ -51,7 +50,6 @@ class Plugin(AbstractPlugin):
         
         :param event: Event object or identifier, including native lifecycle aliases.
         :param listener: Listener associated with this plugin.
-        :return: No value is returned.
         """
         self._check_state()
         self.plugin_registry.register_event_listener(normalize_event_id(event), listener)
@@ -62,7 +60,6 @@ class Plugin(AbstractPlugin):
         :param node: Native literal command root.
         :param allow_duplicates: Allow the root to coexist with duplicate literals.
         :param scope: QQ scenes where the root is executable.
-        :return: No value is returned.
         """
         self._check_state()
         self.plugin_registry.register_command(node, allow_duplicates, scope)
@@ -71,7 +68,6 @@ class Plugin(AbstractPlugin):
         """Register a help record owned by this plugin.
         
         :param help_message: Help description, permissions and scene scope.
-        :return: No value is returned.
         """
         self._check_state()
         self.plugin_registry.register_help_message(help_message)
@@ -81,7 +77,6 @@ class Plugin(AbstractPlugin):
         
         :param language: Language identifier for these entries.
         :param mapping: Nested translation keys and open translation values.
-        :return: No value is returned.
         """
         self._check_state()
         self.plugin_registry.register_translation(language, mapping)
@@ -116,7 +111,6 @@ class Plugin(AbstractPlugin):
         
         :param event: Event object or identifier to dispatch.
         :param args: Plugin callback positional arguments.
-        :return: No value is returned.
         """
         self.assert_state({PluginState.READY})
         for listener in self.plugin_registry.get_event_listeners(normalize_event_id(event)):

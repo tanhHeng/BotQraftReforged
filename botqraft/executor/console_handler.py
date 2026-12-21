@@ -30,7 +30,6 @@ class ConsoleSuggestionProvider(NativeSuggestionProvider):
         """Create a completion provider serialized against concurrent suggestion requests.
         
         :param command_manager: Command manager supplying console completion.
-        :return: No return value.
         """
         self.command_manager = command_manager
         self._calc_lock = threading.Lock()
@@ -39,7 +38,7 @@ class ConsoleSuggestionProvider(NativeSuggestionProvider):
         """Return current console command suggestions without retaining stale plugin data.
         
         :param input_: Console input text for completion.
-        :return: Result of the operation.
+        :return: Completions for the current input, or no suggestions if another lookup is in progress.
         """
         if not self._calc_lock.acquire(blocking=False):
             return CommandSuggestions()
@@ -62,7 +61,6 @@ class PromptToolkitWrapper:
         """Initialize advanced-console state and wakeable basic-input queues.
         
         :param console_handler: Console executor owning the prompt and logger.
-        :return: No return value.
         """
         self.console_handler = console_handler
         self.prompt_session: ConsolePromptSession | None = None
@@ -77,10 +75,7 @@ class PromptToolkitWrapper:
         self._basic_reader: threading.Thread | None = None
 
     def start_kits(self: Self) -> None:
-        """Enable the native advanced console when the terminal supports it.
-        
-        :return: No return value.
-        """
+        """Enable the native advanced console when the terminal supports it."""
         with self._state_lock:
             if self._stopped.is_set():
                 return
@@ -114,10 +109,7 @@ class PromptToolkitWrapper:
             self._exit_prompt()
 
     def stop_kits(self: Self) -> None:
-        """Wake blocked console input and request exit from an active prompt.
-        
-        :return: No return value.
-        """
+        """Wake blocked console input and request exit from an active prompt."""
         self._stopped.set()
         self._basic_input.put(EOFError())
         self._basic_requests.put(False)
@@ -132,10 +124,7 @@ class PromptToolkitWrapper:
                     pass
 
     def close(self: Self) -> None:
-        """Restore standard streams and release console resources after input returns.
-        
-        :return: No return value.
-        """
+        """Restore standard streams and release console resources after input returns."""
         # Run after prompt returns so proxy flushing cannot strand an active UI.
         with self._state_lock:
             if self.pt_enabled:
@@ -192,7 +181,6 @@ class ConsoleHandler(BackgroundThreadExecutor):
         """Create the standalone console background executor.
         
         :param runtime: Runtime receiving entered console commands.
-        :return: No return value.
         """
         super().__init__(runtime.logger)
         self.runtime = runtime
@@ -200,10 +188,7 @@ class ConsoleHandler(BackgroundThreadExecutor):
         self.console_kit = PromptToolkitWrapper(self)
 
     def loop(self: Self) -> None:
-        """Serve console input and close prompt resources when the loop ends.
-        
-        :return: No return value.
-        """
+        """Serve console input and close prompt resources when the loop ends."""
         try:
             if self.runtime.config.advanced_console:
                 self.console_kit.start_kits()
@@ -213,10 +198,7 @@ class ConsoleHandler(BackgroundThreadExecutor):
             self.console_kit.close()
 
     def tick(self: Self) -> None:
-        """Read console lines and submit nonempty commands to the runtime.
-        
-        :return: No return value.
-        """
+        """Read console lines and submit nonempty commands to the runtime."""
         try:
             for text in self.console_kit.get_input():
                 if not self.should_keep_looping() or self.runtime.is_stopping():
@@ -234,18 +216,12 @@ class ConsoleHandler(BackgroundThreadExecutor):
             self.stop()
 
     def stop(self: Self) -> None:
-        """Stop the background loop and wake pending console input.
-        
-        :return: No return value.
-        """
+        """Stop the background loop and wake pending console input."""
         super().stop()
         self.console_kit.stop_kits()
 
     def stop_and_join(self: Self) -> None:
-        """Stop console input and wait up to five seconds for the console thread, unless called from it.
-        
-        :return: No return value.
-        """
+        """Stop console input and wait up to five seconds for the console thread, unless called from it."""
         self.stop()
         # The console thread is never started when disable_console_thread is set.
         if self.is_thread_alive() and not self.is_on_thread():

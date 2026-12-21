@@ -44,7 +44,6 @@ class Logger(MCDReforgedLogger):
         MCDR's process-wide shared file handler, which BotQraft never configures.
         
         :param plugin_id: Plugin identifier attached to every record, or None for the runtime logger.
-        :return: No return value.
         """
         logging.Logger.__init__(self, self.DEFAULT_NAME)
         self.setLevel(logging.INFO)
@@ -55,13 +54,7 @@ class Logger(MCDReforgedLogger):
         self.addHandler(self.console_handler)
 
     def _log(self: Self, level: int, msg: object, args: Any, *remaining_args: Any, **kwargs: Any) -> None:
-        """Attach the plugin identifier and keep the caller's stack location.
-        
-        :param level: Numeric logging level.
-        :param msg: Message or format string.
-        :param args: Format arguments.
-        :return: No return value.
-        """
+        """Attach the plugin identifier and preserve the caller's stack location."""
         if self._plugin_id is not None:
             extra = kwargs.get('extra') or {}
             extra[PluginIdAwareFormatter.PLUGIN_ID_KEY] = self._plugin_id
@@ -74,7 +67,6 @@ class Logger(MCDReforgedLogger):
         """Write records to a daily rotating, zipped log file, replacing any previous file.
         
         :param file_path: Path of the active log file.
-        :return: No return value.
         """
         if self.file_handler is not None:
             self.unset_file()
@@ -84,10 +76,7 @@ class Logger(MCDReforgedLogger):
         self.addHandler(self.file_handler)
 
     def unset_file(self: Self) -> None:
-        """Detach and close the log file handler if one is set.
-        
-        :return: No return value.
-        """
+        """Detach and close the log file handler if one is set."""
         if self.file_handler is not None:
             self.removeHandler(self.file_handler)
             self.file_handler.close()
@@ -97,7 +86,6 @@ class Logger(MCDReforgedLogger):
         """Set the log level and clear the directly constructed logger cache.
         
         :param level: Numeric logging level or standard level name.
-        :return: No return value.
         """
         super().setLevel(level)
         # Directly constructed native loggers are absent from logging.manager's cache sweep.
@@ -107,7 +95,6 @@ class Logger(MCDReforgedLogger):
         """Select colored or plain standalone console formatting.
         
         :param enabled: Whether console colors should be enabled.
-        :return: No return value.
         """
         self.console_handler.setFormatter(self.CONSOLE_FORMATTER if enabled else self.PLAIN_CONSOLE_FORMATTER)
 
@@ -115,7 +102,6 @@ class Logger(MCDReforgedLogger):
         """Apply native debug options while excluding the QQ raw-response switch.
         
         :param debug_options: Debug-option names and enabled states.
-        :return: No return value.
         """
         super().set_debug_options({key: value for key, value in debug_options.items() if key != 'raw_response'})
 
@@ -141,10 +127,7 @@ def _redact_field(match: re.Match[str]) -> str:
 
 class SecretFilter(logging.Filter):
     def __init__(self: Self) -> None:
-        """Create a thread-safe registry of credentials to redact.
-        
-        :return: No return value.
-        """
+        """Create a thread-safe registry of credentials to redact."""
         super().__init__()
         self._deadlines: dict[str, float] = {}
         self._next_expiry = float('inf')
@@ -156,7 +139,6 @@ class SecretFilter(logging.Filter):
         
         :param value: Credential to redact; empty values are ignored.
         :param expires_at: Monotonic expiry time in seconds. Omit for permanent redaction.
-        :return: No return value.
         """
         if not value:
             return
@@ -197,7 +179,7 @@ class SecretFilter(logging.Filter):
         """Redact sensitive JSON fields and credentials, escaping unsafe output characters.
         
         :param body: Raw protocol response text or UTF-8 bytes.
-        :return: Result of the operation.
+        :return: Compact JSON with credentials redacted and unsafe characters escaped for logging.
         """
         if isinstance(body, bytes):
             body = body.decode('utf8', errors='replace')
@@ -240,7 +222,6 @@ def log_raw_response(runtime: Runtime, origin: str, body: str | bytes, *, operat
     :param body: Raw protocol response text or UTF-8 bytes.
     :param operation: Optional human-readable HTTP operation label.
     :param http_code: HTTP response status, or None for non-HTTP transport.
-    :return: No return value.
     """
     if not runtime.get_config().debug.get('raw_response', False):
         return
@@ -257,7 +238,7 @@ def create_logger(name: str = 'BotQraft', *, log_directory: str | PathLike[str] 
     :param name: Root logger name.
     :param log_directory: Optional directory for the rotating BotQraft log file.
     :param debug: Whether to enable the DEBUG logging level.
-    :return: Result of the operation.
+    :return: The configured console logger, also writing to botqraft.log if a directory was supplied.
     """
     logger = Logger()
     logger.name = name
@@ -276,7 +257,7 @@ def plugin_logger(logger: Logger, plugin_id: str) -> Logger:
     
     :param logger: Runtime logger whose handlers are reused.
     :param plugin_id: Plugin identifier used as the child logger name.
-    :return: Result of the operation.
+    :return: A logger named for the plugin that uses the runtime's handlers and secret filter.
     """
     child = Logger(plugin_id)
     child.setLevel(logger.level)

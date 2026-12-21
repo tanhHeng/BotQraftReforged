@@ -39,7 +39,6 @@ class EventParser:
         """Create a platform dispatch parser associated with a runtime.
         
         :param runtime: Runtime used by parsed events and parser diagnostics.
-        :return: The method returns no value.
         """
         self._runtime = runtime
 

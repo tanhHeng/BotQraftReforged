@@ -24,7 +24,7 @@ class GatewayConfig(Serializable):
     def intent_mask(self: Self) -> int:
         """Combine configured QQ gateway intent names into a protocol bitmask.
         
-        :return: Result of the operation.
+        :return: The bitmask to send in the gateway Identify payload.
         """
         bits = {'GROUP_AND_C2C_EVENT': 1 << 25, 'INTERACTION': 1 << 26, 'MESSAGE_AUDIT': 1 << 27}
         mask = 0
@@ -33,10 +33,7 @@ class GatewayConfig(Serializable):
         return mask
 
     def on_deserialization(self: Self) -> None:
-        """Reject unsupported gateway intent names after deserialization.
-        
-        :return: No return value.
-        """
+        """Reject unsupported gateway intent names after deserialization."""
         if any(name not in {'GROUP_AND_C2C_EVENT', 'INTERACTION', 'MESSAGE_AUDIT'} for name in self.intents):
             raise ValueError('Unknown QQ gateway intent name')
 
@@ -45,10 +42,7 @@ class HttpConfig(Serializable):
     timeout: float = 10.0
 
     def on_deserialization(self: Self) -> None:
-        """Require a finite positive HTTP timeout after deserialization.
-        
-        :return: No return value.
-        """
+        """Require a finite positive HTTP timeout after deserialization."""
         if not math.isfinite(self.timeout) or self.timeout <= 0:
             raise ValueError('http.timeout must be finite and positive')
 
@@ -58,10 +52,7 @@ class PermissionConfig(Serializable):
     super_admins: List[str] = []
 
     def on_deserialization(self: Self) -> None:
-        """Validate the permission policy and super-administrator identities.
-        
-        :return: No return value.
-        """
+        """Validate the permission policy and super-administrator identities."""
         if self.mode not in {'native', 'role', 'mixed'}:
             raise ValueError('Unknown permission mode')
         if any(not identity for identity in self.super_admins):
@@ -85,7 +76,7 @@ class Config(Serializable):
     def is_debug_on(self: Self) -> bool:
         """Report whether any standalone debug option is enabled.
         
-        :return: Result of the operation.
+        :return: True if at least one debug option is enabled.
         """
         return any(self.debug.values())
 
@@ -93,10 +84,7 @@ class Config(Serializable):
         return 'Config(language={!r}, secret=<redacted>)'.format(self.language)
 
     def on_deserialization(self: Self) -> None:
-        """Require nonempty language and plugin directory settings.
-        
-        :return: No return value.
-        """
+        """Require nonempty language and plugin directory settings."""
         if not self.language or any(not path for path in self.plugin_directories):
             raise ValueError('Language and plugin paths must be nonempty')
 
@@ -118,7 +106,6 @@ class ResourceStorageMixin:
         :param logger: Logger used for storage diagnostics.
         :param path: Configuration file path.
         :param resource_path: Package-relative YAML template path.
-        :return: No return value.
         """
         super().__init__(logger, str(path), resource_path)
         self._YamlDataStorage__default_data = LazyItem(lambda: load_resource_yaml(resource_path))
@@ -137,7 +124,6 @@ class ConfigManager(MCDReforgedConfigManager):
         
         :param logger: Logger used for storage diagnostics.
         :param path: Configuration file path.
-        :return: No return value.
         """
         self.logger = logger
         self.path = str(path)
@@ -215,8 +201,6 @@ class ConfigManager(MCDReforgedConfigManager):
         """Merge the current configuration into native storage and write it.
         
         MCDR 2.16 configs are pydantic models; BotQraft's ``Config`` stays a ``Serializable``.
-        
-        :return: No return value.
         """
         with self._MCDReforgedConfigManager__config_lock:
             data = self.get_config().serialize()
@@ -225,17 +209,13 @@ class ConfigManager(MCDReforgedConfigManager):
         storage.save()
 
     def save_default(self: Self) -> None:
-        """Write the bundled default configuration through native storage.
-        
-        :return: No return value.
-        """
+        """Write the bundled default configuration through native storage."""
         self._MCDReforgedConfigManager__storage.save_default()
 
     def set_values(self: Self, changes: Mapping[str | tuple[str, ...], Any]) -> None:
         """Validate and atomically apply selected mutable configuration fields.
         
         :param changes: Mapping of dotted or tuple field paths to replacement configuration values.
-        :return: No return value.
         """
         with self._MCDReforgedConfigManager__config_lock:
             candidate = self.get_config().serialize()

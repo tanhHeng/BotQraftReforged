@@ -44,7 +44,6 @@ class Runtime:
         
         :param args: Deployment action and selected configuration paths, or defaults when omitted.
         :param logger: Standalone logger, or a newly created default logger.
-        :return: No return value.
         """
         self.args = args or RuntimeArgs()
         self.logger = logger or create_logger()
@@ -62,7 +61,7 @@ class Runtime:
     def get_config(self: Self) -> Config:
         """Return the active standalone configuration.
         
-        :return: Result of the operation.
+        :return: The configuration currently held by the runtime's configuration manager.
         """
         return self.config_manager.get_config()
 
@@ -70,21 +69,21 @@ class Runtime:
     def config(self: Self) -> Config:
         """Expose the active standalone configuration.
         
-        :return: Result of the operation.
+        :return: The same active configuration as ``get_config()``.
         """
         return self.get_config()
 
     def get_language(self: Self) -> str:
         """Return the configured translation language.
         
-        :return: Result of the operation.
+        :return: The language code currently used by the translation manager.
         """
         return self.translation_manager.language
 
     def get_server_interface(self: Self) -> QQServerInterface:
         """Return the plugin-facing QQ server interface.
         
-        :return: Result of the operation.
+        :return: The QQ server interface shared by plugins on this runtime.
         """
         return self.server_interface
 
@@ -92,7 +91,6 @@ class Runtime:
         """Register a configuration callback and invoke it immediately once local initialization has finished.
         
         :param callback: Callback receiving the active configuration and logging flag.
-        :return: No return value.
         """
         self._config_callbacks.append(callback)
         if self._initialized:
@@ -102,7 +100,7 @@ class Runtime:
         """Create a native-key translator that converts nonscalar formatting values to text.
         
         :param prefix: Native manager translation namespace beneath mcdreforged.
-        :return: Result of the operation.
+        :return: A translator that looks up keys under ``mcdreforged.<prefix>``.
         """
         class Translator:
             def __init__(inner: Self, runtime: Runtime) -> None:
@@ -120,10 +118,10 @@ class Runtime:
     def translate(self: Self, key: str, *args: TranslationParameter, **kwargs: TranslationOption) -> str | QText | QMarkdown:
         """Translate a key immediately, honoring native language and failure option aliases.
         
-        :param key: Translation key.
+        :param key: Resource key to look up in the selected language.
         :param args: Positional translation formatting values.
         :param kwargs: Named formatting values and supported translation options.
-        :return: Result of the operation.
+        :return: Formatted plain text, QQ text or Markdown, or the key if lookup fails and failure is allowed.
         """
         if '_mcdr_tr_language' in kwargs:
             kwargs['language'] = kwargs.pop('_mcdr_tr_language')
@@ -134,14 +132,14 @@ class Runtime:
     def is_stopping(self: Self) -> bool:
         """Report whether shutdown has started or the runtime has failed.
         
-        :return: Result of the operation.
+        :return: True while stopping, after shutdown or after a runtime failure.
         """
         return self.state in (RuntimeState.STOPPING, RuntimeState.STOPPED, RuntimeState.FAILED)
 
     def is_ready(self: Self) -> bool:
         """Report whether the runtime and QQ gateway are both ready.
         
-        :return: Result of the operation.
+        :return: True only when the runtime is ready and the QQ gateway reports readiness.
         """
         return self.state is RuntimeState.READY and self.gateway.is_ready()
 
@@ -156,10 +154,7 @@ class Runtime:
         return True
 
     def initialize_local(self: Self) -> None:
-        """Initialize local managers and services without starting network connections.
-        
-        :return: No return value.
-        """
+        """Initialize local managers and services without starting network connections."""
         if self._initialized:
             return
         from botqraft.config import ConfigManager
@@ -209,7 +204,6 @@ class Runtime:
         """Apply active configuration to local services and schedule network updates.
         
         :param log: Whether configuration callbacks should log applied settings.
-        :return: No return value.
         """
         self.logger.setLevel(logging.DEBUG if self.config.is_debug_on() else logging.INFO)
         self.logger.set_debug_options(self.config.debug)
@@ -232,18 +226,12 @@ class Runtime:
         return result
 
     def on_registry_changed(self: Self) -> None:
-        """Schedule panel synchronization after command registry changes.
-        
-        :return: No return value.
-        """
+        """Schedule panel synchronization after command registry changes."""
         if self._network_started and not self.is_stopping():
             self.panel_synchronizer.schedule_sync()
 
     def start_local(self: Self) -> None:
-        """Start local executors and load plugins.
-        
-        :return: No return value.
-        """
+        """Start local executors and load plugins."""
         if self._sync_started or self.is_stopping():
             raise RuntimeError('Runtime cannot be started twice')
         self.initialize_local()
@@ -261,10 +249,7 @@ class Runtime:
         self.plugin_manager.load_all_plugins().result()
 
     def start(self: Self) -> None:
-        """Start the complete runtime and wait for initial QQ gateway readiness.
-        
-        :return: No return value.
-        """
+        """Start the complete runtime and wait for initial QQ gateway readiness."""
         if self.state is not RuntimeState.CREATED:
             raise RuntimeError('Runtime start requires a fresh instance')
         try:
@@ -304,7 +289,6 @@ class Runtime:
     def run(self: Self) -> None:
         """Run the selected deployment action or serve until shutdown is requested.
         
-        :return: No return value.
         :raises RuntimeError: If the gateway enters an unrecoverable state.
         :raises KeyboardInterrupt: After interrupted shutdown on the main thread.
         """
@@ -356,7 +340,6 @@ class Runtime:
         """Stop local and network services with bounded shutdown waits.
         
         :param interrupted: Whether to use the shorter interrupted-shutdown deadline.
-        :return: No return value.
         """
         self._shutdown(interrupted=interrupted, failed=False)
 

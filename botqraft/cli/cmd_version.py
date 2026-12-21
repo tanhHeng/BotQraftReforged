@@ -5,6 +5,5 @@ def show_version(*, quiet: bool = False) -> None:
     """Print the standalone BotQraft version.
     
     :param quiet: Whether to print only the version without the product name.
-    :return: No return value.
     """
     print(VERSION if quiet else 'BotQraft {}'.format(VERSION))

@@ -91,7 +91,6 @@ class ApiClient:
         """Create the internal QQ HTTP client and shared access-token provider.
         
         :param runtime: Runtime supplying configuration and protocol logging.
-        :return: No return value.
         """
         self.runtime = runtime
         self._session: aiohttp.ClientSession | None = None
@@ -104,10 +103,7 @@ class ApiClient:
         self._panel_query_lock = asyncio.Lock()
 
     async def start(self: Self) -> None:
-        """Open the HTTP session and acquire an initial access token.
-        
-        :return: No return value.
-        """
+        """Open the HTTP session and acquire an initial access token."""
         if self._session is not None or self._closed:
             raise RuntimeError('ApiClient may be started only once')
         trace = aiohttp.TraceConfig()
@@ -125,10 +121,7 @@ class ApiClient:
         await self.token_provider.get_token()
 
     async def close(self: Self) -> None:
-        """Close token-refresh work and the HTTP session.
-        
-        :return: No return value.
-        """
+        """Close token-refresh work and the HTTP session."""
         self._closed = True
         await self.token_provider.close()
         if self._session is not None:
@@ -241,7 +234,6 @@ class ApiClient:
         
         :param route: Validated conversation route.
         :param id: Platform message or interaction identifier.
-        :return: No return value.
         """
         await self._request('DELETE', f'{route.path}/messages/{_id(id, "message id")}',
                             operation='delete message', allow_empty=True)
@@ -285,7 +277,6 @@ class ApiClient:
         :param timeout: Total seconds allowed for this attempt.
         :param content_type: Content-Type header; the media store requires the type declared in prepare.
         :param operation: Operation name used in errors.
-        :return: No return value.
         """
         if self._session is None or self._closed:
             raise RuntimeError('ApiClient is not open')
@@ -313,7 +304,6 @@ class ApiClient:
         :param size: Actual chunk size in bytes.
         :param md5: Chunk MD5 hex digest.
         :param timeout: Total seconds allowed for this attempt.
-        :return: No return value.
         """
         await self._request('POST', f'{route.path}/upload_part_finish',
                             json={'upload_id': upload_id, 'part_index': index, 'block_size': str(size), 'md5': md5},
@@ -362,7 +352,6 @@ class ApiClient:
         """Delete an image from the media store; messages already sent keep their copy.
 
         :param image_id: Image ID from complete_media_image.
-        :return: No return value.
         """
         await self._request('DELETE', f'/v2/media-images/{_id(image_id, "image id")}/delete',
                             operation='delete markdown image', allow_empty=True)
@@ -407,7 +396,6 @@ class ApiClient:
         :param id: Platform message or interaction identifier.
         :param code: QQ interaction response code.
         :param attempt: Tracks transmission of the acknowledgement separately from token acquisition.
-        :return: No return value.
         """
         await self._request('PUT', f'/interactions/{_id(id, "interaction id")}', json={'code': code},
                             operation='respond interaction', allow_empty=True, interaction=attempt or _InteractionAttempt())
@@ -483,7 +471,7 @@ class ApiClient:
         
         :param scope: Supported group or c2c panel scope.
         :param items: Panel item protocol mappings.
-        :return: Result of the operation.
+        :return: The QQ response containing the new panel's ``panel_id``.
         """
         await self._panel_slot(True)
         return await self._request('POST', '/v2/panels',
@@ -496,7 +484,7 @@ class ApiClient:
         
         :param panel_id: QQ panel identifier.
         :param items: Panel item protocol mappings.
-        :return: Result of the operation.
+        :return: The QQ response containing the updated panel's nonnegative ``version``.
         """
         await self._panel_slot(True)
         return await self._request('PUT', '/v2/panels/' + _id(panel_id, 'panel id'),
@@ -507,7 +495,6 @@ class ApiClient:
         """Delete an existing QQ panel.
         
         :param panel_id: QQ panel identifier.
-        :return: No return value.
         """
         await self._panel_slot(True)
         await self._request('DELETE', '/v2/panels/' + _id(panel_id, 'panel id'),

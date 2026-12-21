@@ -22,7 +22,6 @@ class TaskExecutor(SyncTaskExecutor):
         """Initialize the native synchronous queue without binding an MCDR host.
         
         :param runtime: Runtime providing the standalone logger.
-        :return: No return value.
         """
         # TaskExecutorBase is the native common initializer; SyncTaskExecutor's
         # initializer is intentionally skipped because it binds a real MCDR host.
@@ -58,7 +57,7 @@ class TaskExecutor(SyncTaskExecutor):
     def should_keep_looping(self: Self) -> bool:
         """Report whether the native executor loop should continue.
         
-        :return: Result of the operation.
+        :return: True until the executor processes the stop sentinel, including while earlier tasks drain.
         """
         # Only the sentinel stops the loop so queued work can finish during shutdown.
         return super(TaskExecutorBase, self).should_keep_looping()
@@ -66,15 +65,12 @@ class TaskExecutor(SyncTaskExecutor):
     def get_running_plugin(self: Self) -> AbstractPlugin | None:
         """Return the plugin owning the currently executing synchronous task.
         
-        :return: Result of the operation.
+        :return: The active task's plugin, or None when idle or running a task without a plugin.
         """
         return self._SyncTaskExecutor__running_plugin
 
     def soft_stop(self: Self) -> None:
-        """Queue the native sentinel so already queued tasks can finish.
-        
-        :return: No return value.
-        """
+        """Queue the native sentinel so already queued tasks can finish."""
         self._SyncTaskExecutor__task_queue.put(self._SyncTaskExecutor__soft_stop_sentinel)
 
     def stop_and_join(self: Self, deadline: float) -> TimeoutError | None:
@@ -104,10 +100,7 @@ class TaskExecutor(SyncTaskExecutor):
         return error
 
     def tick(self: Self) -> None:
-        """Execute the next queued task and preserve its completion or cancellation result.
-        
-        :return: No return value.
-        """
+        """Execute the next queued task and preserve its completion or cancellation result."""
         task = self._SyncTaskExecutor__task_queue.get()
         if task is self._SyncTaskExecutor__soft_stop_sentinel:
             TaskExecutorBase.stop(self)
@@ -132,7 +125,6 @@ class TaskExecutor(SyncTaskExecutor):
         """Cancel queued work and cancel or fail outstanding active futures.
         
         :param error: Shutdown failure for active futures, or None to cancel them.
-        :return: No return value.
         """
         for task in self._SyncTaskExecutor__task_queue.drain_all_tasks():
             task.future.cancel()
@@ -148,7 +140,6 @@ class TaskExecutor(SyncTaskExecutor):
         """Finish pending futures and request sentinel-based shutdown.
         
         :param error: Shutdown failure for active futures, or None to cancel them.
-        :return: No return value.
         """
         self.finish_pending(error)
         self.soft_stop()

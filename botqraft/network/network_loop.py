@@ -20,7 +20,6 @@ class NetworkLoop:
         """Create a dedicated protocol-loop owner without starting its thread.
         
         :param runtime: Runtime providing protocol configuration and logging.
-        :return: No return value.
         """
         self.runtime = runtime
         self.logger = runtime.logger
@@ -34,10 +33,7 @@ class NetworkLoop:
         self._pending: dict[Future[Any], tuple[str, asyncio.Task[None] | None]] = {}
 
     def start(self: Self) -> None:
-        """Start the network thread and wait until it accepts submissions.
-        
-        :return: No return value.
-        """
+        """Start the network thread and wait until it accepts submissions."""
         with self._lock:
             if self._thread is not None or self._stopped:
                 raise RuntimeError('NetworkLoop may be started only once')
@@ -177,7 +173,6 @@ class NetworkLoop:
         """Cancel network work and join the protocol thread within a bounded timeout.
         
         :param timeout: Maximum number of seconds to wait for the network thread.
-        :return: No return value.
         """
         if self._thread is current_thread():
             raise RuntimeError('NetworkLoop.stop cannot join its own thread')
@@ -211,6 +206,6 @@ class NetworkLoop:
     def is_on_thread(self: Self) -> bool:
         """Report whether the caller is running on the dedicated network thread.
         
-        :return: Result of the operation.
+        :return: True if the calling thread is this network loop's thread.
         """
         return current_thread() is self._thread

@@ -31,7 +31,6 @@ def require(condition: bool, message: str) -> None:
     
     :param condition: Whether the invariant holds.
     :param message: Diagnostic raised when the invariant fails.
-    :return: No value is returned.
     """
     if not condition:
         raise AssertionError(message)
@@ -43,7 +42,6 @@ def rejects(error_types: type[BaseException] | tuple[type[BaseException], ...], 
     :param error_types: Accepted exception classes.
     :param operation: Consumer operation to invoke.
     :param message: Diagnostic raised if the operation does not reject input.
-    :return: No value is returned.
     """
     try:
         operation()
@@ -460,10 +458,7 @@ def _executors_context(runtime: Runtime) -> None:
             'Calling a bound plugin interface gave scheduled work an invented context')
 
     async def context_probe() -> int:
-        """Exercise nested asynchronous plugin context restoration.
-        
-        :return: Computed result delivered through the asynchronous executor.
-        """
+        """Check that nested plugin contexts survive an await and restore the outer plugin."""
         require(runtime.async_task_executor.is_on_thread(), 'Coroutine executed outside actual async executor')
         with manager.with_plugin_context(solo):
             await asyncio.sleep(0)
@@ -475,26 +470,15 @@ def _executors_context(runtime: Runtime) -> None:
         return 42
     require(runtime.server_interface.schedule_task(context_probe()).result(timeout=_TIMEOUT) == 42, 'Async task did not deliver its computed result')
     async def concurrent_contexts() -> list[str]:
-        """Exercise isolated plugin contexts in concurrent coroutines.
-        
-        :return: Plugin identifiers observed by both coroutines.
-        """
+        """Check that concurrent tasks keep separate plugin contexts across awaits."""
         entered = asyncio.Event()
         release = asyncio.Event()
         async def first() -> str:
-            """Observe the first concurrent coroutine plugin context.
-            
-            :return: Identifier of the first coroutine plugin.
-            """
             with manager.with_plugin_context(solo):
                 entered.set()
                 await release.wait()
                 return QQServerInterface.psi().get_self_metadata().id
         async def second() -> str:
-            """Observe the second concurrent coroutine plugin context.
-            
-            :return: Identifier of the second coroutine plugin.
-            """
             await entered.wait()
             with manager.with_plugin_context(directory):
                 release.set()
@@ -506,27 +490,16 @@ def _executors_context(runtime: Runtime) -> None:
     require(runtime.server_interface.schedule_task(lambda: (runtime.sync_task_executor.is_on_thread(), 6 * 7)).result(timeout=_TIMEOUT) == (True, 42),
             'Sync task did not execute on its dedicated executor')
     def failed_task() -> NoReturn:
-        """Raise a failure for synchronous executor propagation.
-        
-        :raises ValueError: Inject the expected synchronous capability failure.
-        """
         raise ValueError('capability-task-error')
     failure = runtime.server_interface.schedule_task(failed_task)
     rejects(ValueError, lambda: failure.result(timeout=_TIMEOUT), 'Sync executor swallowed a task exception')
     async def failed_coroutine() -> NoReturn:
-        """Raise a failure for asynchronous executor propagation.
-        
-        :raises ValueError: Inject the expected asynchronous capability failure.
-        """
         await asyncio.sleep(0)
         raise ValueError('capability-coroutine-error')
     failure = runtime.server_interface.schedule_task(failed_coroutine())
     rejects(ValueError, lambda: failure.result(timeout=_TIMEOUT), 'Async executor swallowed a coroutine exception')
     async def prohibited_language_scope() -> None:
-        """Exercise rejection of a language scope spanning an await.
-        
-        :return: No value is returned.
-        """
+        """Verify that a thread-local language override cannot span an await."""
         with runtime.translation_manager.language_context('en_us'):
             await asyncio.sleep(0)
             runtime.translation_manager.tr('cap_solo.format', 'crossed-await', allow_failure=False)

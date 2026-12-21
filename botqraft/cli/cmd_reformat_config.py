@@ -14,7 +14,6 @@ def reformat_config(input_path: str, output_path: str | None = None, *, quiet: b
     :param input_path: Configuration YAML file to validate and reformat.
     :param output_path: Destination YAML path, or the input path when omitted.
     :param quiet: Whether to suppress reformatting status output.
-    :return: No return value.
     """
     data, _ = read_validated_config(input_path)
     formatted = load_resource_yaml('resources/default_config.yml')

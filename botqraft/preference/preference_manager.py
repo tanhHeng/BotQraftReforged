@@ -22,7 +22,6 @@ class PreferenceManager(NativePreferenceManager):
         """Initialize native preference behavior with QQ identity keys and standalone storage.
         
         :param runtime: Runtime supplying language configuration, translations and logger.
-        :return: No return value.
         """
         self.runtime = runtime
         self.logger = runtime.logger
@@ -65,7 +64,6 @@ class PreferenceManager(NativePreferenceManager):
         """Validate and persist a copy of console preferences.
         
         :param pref: Native PreferenceItem with an optional registered language.
-        :return: No return value.
         """
         self._validate_preference(pref)
         self.preferences[CONSOLE_ALIAS] = pref.copy()
@@ -76,7 +74,6 @@ class PreferenceManager(NativePreferenceManager):
         
         :param obj: QQ user or standalone command source whose preferences are used.
         :param pref: Native PreferenceItem with an optional registered language.
-        :return: No return value.
         """
         self._PreferenceManager__get_name(obj, strict_type_check=True)
         self._validate_preference(pref)
@@ -99,10 +96,7 @@ class PreferenceManager(NativePreferenceManager):
         return self.get_preference(obj).language or self.runtime.get_language()
 
     def load_preferences(self: Self) -> None:
-        """Load preferences using native malformed-file recovery behavior.
-        
-        :return: No return value.
-        """
+        """Load preferences using native malformed-file recovery behavior."""
         self._drop_unset_languages()
         # The upstream path intentionally empties and rewrites malformed JSON.
         self.logger.warning('Preference loading follows native recovery: malformed files are emptied and saved; back up preferences to avoid data loss')

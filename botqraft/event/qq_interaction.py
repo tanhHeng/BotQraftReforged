@@ -121,7 +121,6 @@ class QQInteraction(QQEvent):
         :param runtime: Runtime receiving and responding to this interaction.
         :param payload: Original platform JSON dispatch envelope, copied by the base event.
         :param model: Parsed interaction data; must be a QQInteractionData instance.
-        :return: The method returns no value.
         """
         if not isinstance(model, QQInteractionData):
             raise TypeError('model must be QQInteractionData')

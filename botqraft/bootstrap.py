@@ -27,7 +27,6 @@ def generate_default(args: RuntimeArgs) -> None:
     """Explicitly replace selected configuration and permission files with bundled defaults.
     
     :param args: Deployment paths and initialization options.
-    :return: No return value.
     """
     _write_template(args.config_file_path, 'default_config.yml', overwrite=True)
     _write_template(args.permission_file_path, 'default_permission.yml', overwrite=True)
@@ -55,7 +54,6 @@ def initialize_environment(args: RuntimeArgs) -> None:
     """Create missing deployment files and configured plugin, data and log directories.
     
     :param args: Deployment paths and initialization options.
-    :return: No return value.
     """
     _write_template(args.config_file_path, 'default_config.yml', overwrite=False)
     _write_template(args.permission_file_path, 'default_permission.yml', overwrite=False)
@@ -68,7 +66,6 @@ def prepare_environment(args: RuntimeArgs) -> None:
     """Require deployment files unless automatic initialization was selected.
     
     :param args: Deployment paths and initialization options.
-    :return: No return value.
     """
     if args.auto_init:
         initialize_environment(args)

@@ -17,7 +17,6 @@ class QQPluginServerInterface(ServerInterfaceMixin, PluginServerInterface):
         
         :param runtime: Runtime providing QQ services for this plugin.
         :param plugin: Plugin record used for registrations, metadata, and logging.
-        :return: No value is returned.
         """
         ServerInterfaceMixin.__init__(self, runtime)
         self._plugin = plugin

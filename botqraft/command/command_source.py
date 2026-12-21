@@ -27,7 +27,6 @@ class QQCommandSource(CommandSource):
         
         :param runtime: Runtime that received the message.
         :param message: Received message from this runtime with a valid user route and msg_id.
-        :return: No value is returned.
         """
         from botqraft.message.message_received import QQMessageReceived
         if not isinstance(message, QQMessageReceived) or message._runtime is not runtime:
@@ -101,7 +100,6 @@ class ConsoleSource(CommandSource):
         """Create the framework administration source for a runtime.
         
         :param runtime: Runtime whose console commands and preferences this source uses.
-        :return: No value is returned.
         """
         self._runtime = runtime
 
@@ -144,11 +142,10 @@ class ConsoleSource(CommandSource):
             yield
 
     def reply(self: Self, message: str | QTextBase, **kwargs: object) -> None:
-        """Log a console reply, converting QQ text to plain text.
+        """Log the reply as plain text without sending a QQ message.
         
         :param message: QQ text is evaluated in the console's preferred language before plain-text conversion.
         :param kwargs: Accepted command-reply keyword arguments, ignored for console logging.
-        :return: No value is returned and no QQ network message is submitted.
         """
         from botqraft.message.qtext.text import QTextBase
         if isinstance(message, QTextBase):

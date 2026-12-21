@@ -28,11 +28,6 @@ def bind_native(method: _NativeFunction, *, runtime: bool = False, globals: Mapp
     closure = method.__closure__
     if owner is not None and closure:
         def cell(value: object) -> CellType:
-            """Create a closure cell for a replacement owner.
-            
-            :param value: Value captured by the closure cell.
-            :return: Cell containing the supplied value.
-            """
             return (lambda: value).__closure__[0]
         closure = tuple(cell(owner) if name == '__class__' else value for name, value in zip(method.__code__.co_freevars, closure))
     result = FunctionType(code, namespace, method.__name__, method.__defaults__, closure)

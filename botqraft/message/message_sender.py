@@ -44,7 +44,6 @@ class MessageSender:
         """Create the synchronous QQ operation validation and payload snapshot boundary.
         
         :param runtime: Runtime providing translation, network submission and the QQ API client.
-        :return: The method returns no value.
         """
         self.runtime = runtime
         self._lock = RLock()
@@ -62,7 +61,11 @@ class MessageSender:
 
 
     def get_time_observation(self: Self) -> tuple[float, float, str] | None:
-        """Return the latest valid receive-time clock observation."""
+        """Return the latest valid receive-time clock observation.
+
+        :return: Platform time minus local receive time in seconds, the local receive time in Unix seconds,
+            and the offset status (``normal``, ``warning`` or ``error``), or None before the first valid observation.
+        """
         with self._lock:
             return self._time_observation
 
@@ -87,10 +90,7 @@ class MessageSender:
             self._arm_expiry()
 
     def close(self: Self) -> None:
-        """Stop passive expiry scheduling and discard retained passive contexts.
-        
-        :return: The method returns no value.
-        """
+        """Stop passive expiry scheduling and discard retained passive contexts."""
         with self._lock:
             self._closed = True
             self._timer_generation += 1
@@ -163,7 +163,6 @@ class MessageSender:
         """Record original supported incoming contexts and their platform-derived passive deadlines.
         
         :param event: Original QQ event; unsupported, malformed or already expired contexts are not retained.
-        :return: The method returns no value.
         """
         if not isinstance(event, QQEvent):
             raise TypeError('incoming must be QQEvent')

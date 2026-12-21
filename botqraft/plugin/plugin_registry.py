@@ -34,7 +34,6 @@ class HelpMessage(NativeHelpMessage):
         :param permission: Required command permission level.
         :param scope: Group and/or C2C conversations receiving this help entry.
         :param only_admin: Whether the panel command is restricted to administrators.
-        :return: Store help metadata for subsequent command help and panel capture.
         """
         if not isinstance(prefix, str) or not isinstance(message, (str, dict, QQTranslationText)):
             raise TypeError('Help prefix must be str and description must be str, translation dict or QQTranslationText')
@@ -56,16 +55,12 @@ class PluginRegistry(NativePluginRegistry):
         
         :param plugin: Plugin owning all registrations.
         :param target_storage: Combined registry receiving this plugin's registrations.
-        :return: Initialize the plugin's registry.
         """
         super().__init__(plugin, target_storage)
         self._legacy_listener_ids: set[tuple[int, str]] = set()
 
     def clear(self: Self) -> None:
-        """Clear native registrations and legacy listener provenance.
-        
-        :return: Remove registrations from this registry.
-        """
+        """Clear native registrations and legacy listener provenance."""
         super().clear()
         self._legacy_listener_ids.clear()
 
@@ -76,7 +71,6 @@ class PluginRegistry(NativePluginRegistry):
         :param node: Root command node.
         :param allow_duplicates: Whether native registration allows duplicate command roots.
         :param scope: Group and/or C2C scopes in which the command is exposed.
-        :return: Store the owned command root and scope metadata.
         """
         if not isinstance(node, Literal):
             raise TypeError('Only Literal node is accepted as a root node')
@@ -91,17 +85,13 @@ class PluginRegistryStorage(NativePluginRegistryStorage):
         """Initialize the combined native registry and QQ help metadata.
         
         :param plugin_manager: Manager providing registered plugins and native registry ownership.
-        :return: Initialize aggregate help and listener provenance storage.
         """
         super().__init__(plugin_manager)
         self.panel_help_messages: list[NativeHelpMessage] = []
         self._legacy_listener_ids: set[tuple[int, str]] = set()
 
     def clear(self: Self) -> None:
-        """Clear native and QQ aggregate registration data.
-        
-        :return: Remove aggregate help metadata and listener provenance.
-        """
+        """Clear native and QQ aggregate registration data."""
         super().clear()
         self.panel_help_messages.clear()
         self._legacy_listener_ids.clear()
@@ -111,7 +101,6 @@ class PluginRegistryStorage(NativePluginRegistryStorage):
         
         :param plugin: Plugin whose registrations are being collected.
         :param plugin_registry: Registry containing the plugin's help and listener metadata.
-        :return: Merge registrations into this aggregate storage.
         """
         super().collect(plugin, plugin_registry)
         self.panel_help_messages.extend(plugin_registry._help_messages)

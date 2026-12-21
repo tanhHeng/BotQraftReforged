@@ -19,7 +19,6 @@ class QQMessageReceived(QQEvent):
         :param runtime: The runtime that received this message.
         :param payload: Original platform JSON dispatch envelope.
         :param model: Parsed message data; its user objects receive the conversation scene.
-        :return: The method returns no value.
         """
         if not isinstance(model, QQMessageReceivedData):
             raise TypeError('model must be QQMessageReceivedData')

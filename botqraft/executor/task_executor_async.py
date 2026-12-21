@@ -21,7 +21,6 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """Initialize the standalone native asynchronous executor state.
         
         :param runtime: Runtime providing the standalone logger.
-        :return: No return value.
         """
         self.runtime = runtime
         TaskExecutorBase.__init__(self, runtime.logger)
@@ -39,14 +38,14 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
     def get_event_loop(self: Self) -> asyncio.AbstractEventLoop | None:
         """Return the executor loop, or None before initialization.
         
-        :return: Result of the operation.
+        :return: The executor's event loop, or None before it has been initialized.
         """
         return self._AsyncTaskExecutor__event_loop
 
     def get_running_plugin(self: Self) -> AbstractPlugin | None:
         """Return the plugin owning the current asynchronous task.
         
-        :return: Result of the operation.
+        :return: The current task's plugin, or None if there is no task or it has no plugin.
         """
         loop = self._AsyncTaskExecutor__event_loop
         task = asyncio.current_task(loop) if loop is not None else None
@@ -90,7 +89,6 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """Schedule a callback on the asynchronous executor loop.
         
         :param func: Callback invoked without arguments on the executor loop.
-        :return: No return value.
         """
         self._AsyncTaskExecutor__event_loop.call_soon_threadsafe(func)
 
@@ -118,10 +116,7 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         return self.get_thread()
 
     def stop(self: Self) -> None:
-        """Request asynchronous shutdown without waiting for the executor thread.
-        
-        :return: No return value.
-        """
+        """Request asynchronous shutdown without waiting for the executor thread."""
         if self._AsyncTaskExecutor__stop_flag: return
         self._AsyncTaskExecutor__stop_flag = True
         loop = self._AsyncTaskExecutor__event_loop
@@ -132,7 +127,6 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """Stop the loop, wait for it until the shared shutdown deadline, then fail futures still pending.
         
         :param deadline: ``time.monotonic()`` value after which waiting stops.
-        :return: No return value.
         """
         self.stop()
         self.join(timeout=max(0, deadline - time.monotonic()))
@@ -141,10 +135,7 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
             self.runtime.logger.warning('Async executor exceeded shutdown deadline')
 
     def loop(self: Self) -> None:
-        """Run the executor-owned asynchronous loop.
-        
-        :return: No return value.
-        """
+        """Run the executor-owned asynchronous loop."""
         try:
             # Create the loop before constructing the coroutine so failed setup leaves nothing to await.
             with asyncio.Runner(loop_factory=asyncio.events.new_event_loop) as runner:
@@ -176,7 +167,6 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """Cancel or fail delivered futures and request cancellation of submitted tasks.
         
         :param error: Shutdown failure for pending futures, or None to cancel them.
-        :return: No return value.
         """
         with self._future_lock:
             pending = tuple(self._delivered_futures)
@@ -193,6 +183,5 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         """Finish pending futures and request asynchronous shutdown.
         
         :param error: Shutdown failure for pending futures, or None to cancel them.
-        :return: No return value.
         """
         self.finish_pending(error); self.stop()

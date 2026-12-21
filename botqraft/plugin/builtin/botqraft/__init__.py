@@ -27,38 +27,17 @@ def register(server: QQPluginServerInterface) -> Literal:
     runtime = server._runtime
     manager = runtime.permission_manager
     def tr(src: QQCommandSource | ConsoleSource, key: str, *args: TranslationParameter) -> str | QText | QMarkdown:
-        """Translate validation feedback in the invoking source language.
-        
-        :param src: Invoking QQ or console source.
-        :param key: BotQraft-relative translation key.
-        :param args: Open translation formatting arguments.
-        :return: Immediately localized validation feedback.
-        """
+        """Translate immediately in the command source's preferred language."""
         return runtime.translation_manager.tr('botqraft.' + key, *args, language=src.get_preference().language)
 
     def rtr(key: str, *args: TranslationParameter) -> QQTranslationText:
-        """Create source-language-delayed BotQraft feedback.
-        
-        :param key: BotQraft-relative translation key.
-        :param args: Open translation formatting arguments.
-        :return: Translation evaluated by the reply recipient language.
-        """
+        """Defer translation until the reply recipient's language is known."""
         return server.rtr('botqraft.' + key, *args)
     root = Literal('/botqraft')
 
     def allowed(src: QQCommandSource | ConsoleSource) -> bool:
-        """Check access to administrative commands.
-        
-        :param src: Invoking QQ or console source.
-        :return: Whether the source is console or a configured super administrator.
-        """
         return isinstance(src, ConsoleSource) or manager.is_super_admin(src)
     def root_command(src: QQCommandSource | ConsoleSource) -> None:
-        """Reply with the framework version and registered command help inputs.
-
-        :param src: Invoking QQ or console source.
-        :return: No value is returned.
-        """
         message = QMarkdown(tr(src, 'help.version', VERSION))
         for help_ in runtime.plugin_manager.registry_storage.help_messages:
             if src.has_permission(help_.permission) and (not isinstance(src, QQCommandSource) or src.scene in help_.scope):
@@ -72,11 +51,6 @@ def register(server: QQPluginServerInterface) -> Literal:
         src.reply(message)
 
     def help_command(src: QQCommandSource | ConsoleSource) -> None:
-        """Reply with the built-in BotQraft command directory.
-
-        :param src: Invoking QQ or console source.
-        :return: No value is returned.
-        """
         entries = (
             ('/botqraft help', 'help'),
             ('/botqraft perm', 'permission'),
@@ -165,12 +139,6 @@ def register(server: QQPluginServerInterface) -> Literal:
             src.reply(str(error))
 
     def scopes(node: AbstractNode, action: str) -> AbstractNode:
-        """Attach supported permission scope flags to an argument node.
-        
-        :param node: Permission operation node.
-        :param action: Permission operation to perform.
-        :return: The operation node with scope branches registered.
-        """
         node.runs(partial(permission_action, action=action))
         node.then(Literal({'-g', '--global'}).redirects(node))
         node.then(Literal('--c2c').redirects(node))
@@ -182,12 +150,6 @@ def register(server: QQPluginServerInterface) -> Literal:
     perm = Literal({'permission', 'perm'}).requires(allowed)
     perm.runs(lambda src: src.reply('permission list [level] | set <id> <level> | query [id] | remove <id>; --group <id> / --c2c / -g'))
     def list_permission(src: QQCommandSource | ConsoleSource, ctx: CommandContext | dict[str, Any]) -> None:
-        """Reply with users belonging to the selected permission levels.
-        
-        :param src: Invoking QQ or console source.
-        :param ctx: Optional permission level argument.
-        :return: No value is returned.
-        """
         levels = [PermissionLevel.from_value(ctx['level'])] if 'level' in ctx else PermissionLevel.INSTANCES
         src.reply('\n'.join(f'{lv.name}: {manager.get_permission_group_list(lv.name)}' for lv in levels))
     perm.then(Literal('list').runs(lambda src: list_permission(src, {})).then(Text('level').runs(list_permission)))
@@ -206,21 +168,11 @@ def register(server: QQPluginServerInterface) -> Literal:
 
     pref = Literal({'preference', 'pref'})
     def show_pref(src: QQCommandSource | ConsoleSource) -> None:
-        """Reply with the active language and available languages.
-        
-        :param src: Invoking QQ or console source.
-        :return: No value is returned.
-        """
         src.reply(rtr('preference.language', runtime.preference_manager.get_preference(src).language) + '; available: ' + ', '.join(sorted(runtime.translation_manager.available_languages)))
     pref.runs(show_pref).then(Literal('list').runs(show_pref))
     language = Literal('language').runs(show_pref)
     def set_language(src: QQCommandSource | ConsoleSource, value: str | None) -> None:
-        """Persist a selected source language or reset to runtime language.
-        
-        :param src: Invoking QQ or console source.
-        :param value: Requested language, or None to reset.
-        :return: No value is returned.
-        """
+        """Save the selected language, using the current runtime language for None."""
         if value is None:
             value = runtime.get_language()
         if value not in runtime.translation_manager.available_languages:
@@ -237,11 +189,7 @@ def register(server: QQPluginServerInterface) -> Literal:
 
     plugin = Literal('plugin').requires(allowed)
     def list_plugins(src: QQCommandSource | ConsoleSource) -> None:
-        """Reply once with loaded, disabled and unloaded plugin groups.
-        
-        :param src: Invoking QQ or console source.
-        :return: No value is returned.
-        """
+        """Combine loaded, disabled and unloaded plugins in one reply."""
         current_plugins = list(runtime.plugin_manager.get_all_plugins())
         disabled_plugins = server.get_disabled_plugin_list()
         unloaded_plugins = server.get_unloaded_plugin_list()
@@ -260,13 +208,6 @@ def register(server: QQPluginServerInterface) -> Literal:
     plugin.then(Literal('list').runs(list_plugins))
     for action in ('load', 'unload', 'reload'):
         def operate(src: QQCommandSource | ConsoleSource, ctx: CommandContext, *, action: str) -> None:
-            """Apply a native plugin operation and reply with its result.
-            
-            :param src: Invoking QQ or console source.
-            :param ctx: Parsed plugin identifier or path.
-            :param action: Native plugin operation to invoke.
-            :return: No value is returned.
-            """
             result = getattr(server, action + '_plugin')(ctx['plugin'])
             src.reply(f'plugin {action}: {result}')
         argument = QuotableText('plugin')
@@ -278,12 +219,6 @@ def register(server: QQPluginServerInterface) -> Literal:
 
     reload_node = Literal('reload').requires(allowed)
     def reload_part(src: QQCommandSource | ConsoleSource, *, part: str) -> None:
-        """Reload the selected administration configuration component.
-        
-        :param src: Invoking QQ or console source.
-        :param part: Configuration, permission or preference component.
-        :return: No value is returned.
-        """
         if part == 'config':
             runtime.load_config(log=True)
         elif part == 'permission':

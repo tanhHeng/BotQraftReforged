@@ -39,7 +39,6 @@ class QTextBase(ABC):
         
         :param text: Literal string content; delayed translation objects are not accepted.
         :param keyboard: An optional validated keyboard attached to this message.
-        :return: The method returns no value.
         """
         if not isinstance(text, str):
             raise TypeError('Message text must be a string')

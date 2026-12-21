@@ -27,7 +27,6 @@ class QQMessageReceipt:
         :param raw_response: Platform JSON response; independently copied for raw and parsed views.
         :param scene: The submitted group or c2c scene.
         :param conversation: The non-empty submitted conversation OpenID.
-        :return: The method returns no value.
         """
         if not isinstance(raw_response, dict):
             raise TypeError('Message receipt response must be a dict')

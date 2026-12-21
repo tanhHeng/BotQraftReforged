@@ -29,7 +29,6 @@ def report_error(error: BaseException, logger: logging.Logger, operation: str = 
     :param error: Failure to report or deliver to the future.
     :param logger: Logger receiving failure diagnostics.
     :param operation: Human-readable operation label.
-    :return: No return value.
     """
     if claim_report(error):
         logger.warning('%s: %s', operation, error)
@@ -65,7 +64,6 @@ def complete_future(future: Future[T], logger: logging.Logger, operation: str, *
     :param operation: Human-readable operation label.
     :param result: Successful result to deliver when no error is supplied.
     :param error: Failure to report or deliver to the future.
-    :return: No return value.
     """
     try:
         if error is None:

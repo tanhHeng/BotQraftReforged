@@ -47,7 +47,6 @@ class ServerInterfaceMixin:
         """Bind the interface to its QQ runtime.
         
         :param runtime: Runtime that owns this interface and all submitted operations.
-        :return: No value is returned.
         """
         self._runtime = runtime
         self._tr = runtime.create_internal_translator('server_interface').tr
@@ -153,7 +152,6 @@ class ServerInterfaceMixin:
         :param root_node: Native command-builder root to register.
         :param allow_duplicates: Whether existing command roots may share the same literal.
         :param scope: Scenes where the command is available; group and c2c are supported.
-        :return: No value is returned.
         """
         self._registration_plugin().plugin_registry.register_command(root_node, allow_duplicates=allow_duplicates, scope=scope)
 
@@ -163,7 +161,6 @@ class ServerInterfaceMixin:
         :param event: Event object or event ID to listen for.
         :param callback: Callback invoked with the plugin interface and the event arguments.
         :param priority: Listener priority; None selects the native priority of 1000.
-        :return: No value is returned.
         """
         from botqraft.plugin.plugin_event import normalize_event_id
         plugin = self._registration_plugin()
@@ -178,7 +175,6 @@ class ServerInterfaceMixin:
         
         :param language: Language identifier for these entries.
         :param mapping: Nested translation mapping with string leaves and open JSON values.
-        :return: No value is returned.
         """
         self._registration_plugin().plugin_registry.register_translation(language, mapping)
 
@@ -190,7 +186,6 @@ class ServerInterfaceMixin:
         :param permission: Minimum permission level for ordinary help visibility.
         :param scope: Supported scenes in which this help entry applies.
         :param only_admin: Whether the panel entry is restricted to administrators.
-        :return: No value is returned.
         """
         from botqraft.plugin.plugin_registry import HelpMessage
         plugin = self._registration_plugin()
@@ -290,11 +285,10 @@ class ServerInterfaceMixin:
         return self._runtime.sender.respond_interaction(event, code)
 
     def execute_command(self: Self, command: str, source: QQCommandSource) -> None:
-        """Execute a registered QQ command with its actual received-message source.
+        """Execute a received QQ command and let command traversal handle command errors.
         
         :param command: Command line to traverse.
         :param source: QQ source owned by this runtime; fabricated or console sources are not accepted.
-        :return: No value is returned; command errors are handled by command traversal.
         """
         return self._runtime.command_manager.execute_command(command, source)
 
@@ -375,7 +369,6 @@ class ServerInterfaceMixin:
         :param obj: User or real QQ source identifying the subject.
         :param level: Permission-level name, integer, or native PermissionLevelItem.
         :param global_scope: Whether to update the identity globally instead of in its current conversation.
-        :return: No value is returned.
         """
         return self._runtime.permission_manager.set_permission(obj, level, global_scope=global_scope)
 
@@ -384,7 +377,6 @@ class ServerInterfaceMixin:
         
         :param obj: User or real QQ source identifying the subject.
         :param global_scope: Whether to remove global rather than conversation-scoped permissions.
-        :return: No value is returned.
         """
         return self._runtime.permission_manager.remove_permission(obj, global_scope=global_scope)
 
@@ -410,7 +402,6 @@ class ServerInterfaceMixin:
         
         :param obj: User or BotQraft command source identifying the preference owner.
         :param preference: Native PreferenceItem with a known language or None.
-        :return: No value is returned.
         """
         return self._runtime.preference_manager.set_preference(obj, preference)
 
@@ -460,7 +451,6 @@ class ServerInterfaceMixin:
         """Apply, save, and propagate BotQraft configuration changes.
         
         :param changes: Dotted configuration paths mapped to their new JSON-compatible values.
-        :return: No value is returned.
         """
         self._runtime.config_manager.set_values(changes)
         self._runtime.config_manager.save()
@@ -580,33 +570,21 @@ class ServerInterfaceMixin:
         return self._operate_plugin(plugin_id, 'disable_plugin', PluginResultType.UNLOAD)
 
     def refresh_all_plugins(self: Self) -> None:
-        """Refresh all regular QQ plugins through the manager.
-        
-        :return: No value is returned.
-        """
+        """Refresh all regular QQ plugins through the manager."""
         self._plugin_operation_thread_check()
         self._plugin_manager.refresh_all_plugins()
 
     def refresh_changed_plugins(self: Self) -> None:
-        """Refresh only QQ plugins whose files have changed.
-        
-        :return: No value is returned.
-        """
+        """Refresh only QQ plugins whose files have changed."""
         self._plugin_operation_thread_check()
         self._plugin_manager.refresh_changed_plugins()
 
     def reload_permission_file(self: Self) -> None:
-        """Reload persisted permissions without accepting a missing file.
-        
-        :return: No value is returned.
-        """
+        """Reload persisted permissions without accepting a missing file."""
         return self._runtime.permission_manager.load_permission_file(allowed_missing_file=False)
 
     def reload_preference_file(self: Self) -> None:
-        """Reload preferences using the native malformed-file recovery policy.
-        
-        :return: No value is returned.
-        """
+        """Reload preferences using the native malformed-file recovery policy."""
         return self._runtime.preference_manager.load_preferences()
 
     def is_on_executor_thread(self: Self) -> bool:
@@ -657,7 +635,6 @@ class ServerInterfaceMixin:
         :param event: Custom event object or event ID.
         :param args: Arguments passed after each listener's plugin interface.
         :param on_executor_thread: Whether to submit a new executor task instead of invoking listeners directly.
-        :return: No value is returned.
         :raises UnsupportedOperationError: The identifier is reserved for built-in events.
         """
         if not isinstance(event, (str, PluginEvent)):

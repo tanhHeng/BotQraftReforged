@@ -116,7 +116,6 @@ class QKeyboardTemplate(QKeyboardBase):
         """Create a keyboard referring to an official template.
         
         :param id: A non-empty platform keyboard template ID.
-        :return: The method returns no value.
         """
         self.set_id(id)
 
@@ -153,7 +152,6 @@ class QKeyboardRenderData(_KeyboardObject):
         :param label: Optional label with at most 10 characters.
         :param visited_label: Optional label shown after the button is visited.
         :param style: Optional render style: 0, 1, 3 or 4; zero is retained.
-        :return: The method returns no value.
         """
         self._initialize(dict(label=label, visited_label=visited_label, style=style))
 
@@ -201,7 +199,6 @@ class QKeyboardModal(_KeyboardObject):
         :param content: Optional confirmation text with at most 40 characters and no URL.
         :param confirm_text: Optional confirmation button text with at most 4 characters.
         :param cancel_text: Optional cancellation button text with at most 4 characters.
-        :return: The method returns no value.
         """
         self._initialize(dict(content=content, confirm_text=confirm_text, cancel_text=cancel_text))
 
@@ -249,7 +246,6 @@ class QKeyboardPermission(_KeyboardObject):
         
         :param type: A legal enum value or integer code; booleans are not accepted as codes.
         :param specify_user_ids: Non-empty string ID list for SPECIFY; omitted for ADMIN and ALL.
-        :return: The method returns no value.
         """
         self._initialize(dict(type=type, specify_user_ids=specify_user_ids))
 
@@ -300,7 +296,6 @@ class QKeyboardAction(_KeyboardObject):
         :param reply: Optional reply flag; False is retained in the payload.
         :param anchor: Optional anchor value; zero is retained in the payload.
         :param modal: Optional confirmation dialog.
-        :return: The method returns no value.
         """
         self._initialize(dict(type=type, permission=permission, data=data,
                               unsupport_tips=unsupport_tips, enter=enter, reply=reply,
@@ -397,7 +392,6 @@ class QKeyboardActionJump(QKeyboardAction):
         
         :param data: Action data; required for callback and command actions.
         :param kwargs: Other QKeyboardAction fields: permission, unsupport_tips, enter, reply, anchor and modal.
-        :return: The method returns no value.
         """
         super().__init__(type=self._fixed_type, data=data, **kwargs)
 
@@ -411,7 +405,6 @@ class QKeyboardActionCallback(QKeyboardAction):
         
         :param data: Action data; required for callback and command actions.
         :param kwargs: Other QKeyboardAction fields: permission, unsupport_tips, enter, reply, anchor and modal.
-        :return: The method returns no value.
         """
         super().__init__(type=self._fixed_type, data=data, **kwargs)
 
@@ -425,7 +418,6 @@ class QKeyboardActionCommand(QKeyboardAction):
         
         :param data: Action data; required for callback and command actions.
         :param kwargs: Other QKeyboardAction fields: permission, unsupport_tips, enter, reply, anchor and modal.
-        :return: The method returns no value.
         """
         super().__init__(type=self._fixed_type, data=data, **kwargs)
 
@@ -441,7 +433,6 @@ class QKeyboardButton(_KeyboardObject):
         :param render_data: Optional button label and style configuration.
         :param action: Optional validated button action.
         :param group_id: Optional platform button group ID.
-        :return: The method returns no value.
         """
         self._initialize(dict(id=id, render_data=render_data, action=action, group_id=group_id))
 
@@ -490,7 +481,6 @@ class QKeyboardCustom(QKeyboardBase):
         """Create a custom keyboard from button rows.
         
         :param rows: A list of button lists, or None for an empty keyboard. Button IDs must be unique.
-        :return: The method returns no value.
         """
         self.set_rows([] if rows is None else rows)
 

@@ -53,11 +53,10 @@ class PanelSynchronizer:
     SCOPES = ('group', 'c2c')
 
     def __init__(self: Self, runtime: 'Runtime', path: str | Path = 'config/botqraft/panels.json') -> None:
-        """Initialize help-driven global group and C2C panel reconciliation.
+        """Prepare local panel synchronization state without contacting QQ.
         
         :param runtime: Runtime providing help metadata, language and the panel API client.
         :param path: File storing reconciliation records.
-        :return: Initialize panel state without performing remote operations.
         """
         self.runtime = runtime
         self.path = Path(path)
@@ -182,10 +181,7 @@ class PanelSynchronizer:
             self.runtime.logger.warning('Cannot persist panel reconciliation records: %s', type(error).__name__)
 
     async def rebuild(self: Self) -> None:
-        """Rebuild both global panels from current registered help metadata.
-        
-        :return: Replace remote startup panels and record confirmed versions; failures propagate.
-        """
+        """Replace both remote panels from registered help and record confirmed versions. Propagate failures."""
         if self._rebuild_started or self._closed:
             raise RuntimeError('Panel startup rebuild may run only once')
         self._rebuild_started = True
@@ -229,10 +225,7 @@ class PanelSynchronizer:
         self._initialized = True
 
     def schedule_sync(self: Self) -> None:
-        """Capture current help and schedule coalesced panel synchronization.
-        
-        :return: Start reconciliation after initialization unless the synchronizer is closed.
-        """
+        """Capture help changes and coalesce updates after initialization. Ignore requests after close."""
         if self._closed:
             return
         self._capture()
@@ -319,10 +312,7 @@ class PanelSynchronizer:
             self._persist()
 
     async def close(self: Self) -> None:
-        """Persist panel state and wait briefly for in-flight synchronization.
-        
-        :return: Stop scheduling work without blindly deleting remote panels.
-        """
+        """Stop scheduling updates, persist state and wait up to ten seconds without deleting remote panels."""
         self._closed = True
         self._persist()
         # No blind remote cleanup on process exit. In-flight HTTP keeps its real outcome.

@@ -14,7 +14,6 @@ class MessageReactor:
         """Create a reactor for incoming QQ command messages.
         
         :param runtime: Runtime providing command execution and error reporting.
-        :return: The method returns no value.
         """
         self.runtime = runtime
 
@@ -22,7 +21,6 @@ class MessageReactor:
         """Execute a matching command using the original received message as its source.
         
         :param message: Received message; only string content is inspected and a leading bot mention may be removed.
-        :return: The method returns no value.
         """
         content = message.message_data.content
         if not isinstance(content, str):

@@ -14,7 +14,6 @@ class QQEvent:
         
         :param runtime: The runtime that received this event.
         :param payload: Platform JSON dispatch envelope; copied rather than retained by reference.
-        :return: The method returns no value.
         """
         if not isinstance(payload, dict):
             raise TypeError('QQ event envelope must be a dict')

@@ -21,7 +21,6 @@ class EventDispatcher:
         """Create the QQ event parser and dispatcher for a runtime.
         
         :param runtime: Runtime providing event execution, plugins and received-message logging.
-        :return: The method returns no value.
         """
         self.runtime = runtime
         self.parser = EventParser(runtime)
@@ -70,7 +69,6 @@ class EventDispatcher:
         """Process message commands and dispatch the received event to plugin listeners.
         
         :param event: Parsed or generic QQ event; model failures exclude legacy event listeners.
-        :return: The method returns no value.
         """
         self._log_received_message(event)
         manager = self.runtime.plugin_manager

@@ -18,7 +18,6 @@ class PackedPlugin(MultiFilePlugin, NativePackedPlugin):
         
         :param plugin_manager: Manager owning the record.
         :param file_path: Plugin file to load.
-        :return: No value is returned.
         """
         super().__init__(plugin_manager, file_path)
         self._PackedPlugin__zip_file_cache: ZipFile | None = None

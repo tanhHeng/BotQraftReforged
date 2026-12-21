@@ -42,7 +42,6 @@ class GatewayClient:
         """Initialize a single-shard QQ gateway with fresh-session reconnect state.
         
         :param runtime: Runtime providing the API client, network loop and event dispatcher.
-        :return: No return value.
         """
         self.runtime = runtime
         self.state = GatewayState.CREATED
@@ -68,10 +67,7 @@ class GatewayClient:
         return self.state == GatewayState.READY and not self._closing
 
     async def apply_config(self: Self) -> None:
-        """Apply changed intents and disconnect so the next session identifies afresh.
-        
-        :return: No return value.
-        """
+        """Apply changed intents and disconnect so the next session identifies afresh."""
         intents = self.runtime.get_config().gateway.intent_mask
         if intents == self._intents:
             return
@@ -84,10 +80,7 @@ class GatewayClient:
             await self._ws.close(code=1000)
 
     async def start(self: Self) -> None:
-        """Start the gateway runner and wait for its first READY within the configured deadline.
-        
-        :return: No return value.
-        """
+        """Start the gateway runner and wait for its first READY within the configured deadline."""
         if self.state != GatewayState.CREATED:
             raise RuntimeError('Gateway may be started only once')
         self._first_ready = asyncio.get_running_loop().create_future()
@@ -100,10 +93,7 @@ class GatewayClient:
             raise GatewayError('first READY deadline exceeded (60 seconds)') from None
 
     async def close(self: Self) -> None:
-        """Close the gateway and wait a bounded time for the runner to finish.
-        
-        :return: No return value.
-        """
+        """Close the gateway and wait a bounded time for the runner to finish."""
         if self.state == GatewayState.STOPPED:
             return
         failed = self.state == GatewayState.FAILED
