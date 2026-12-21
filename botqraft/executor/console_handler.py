@@ -240,3 +240,15 @@ class ConsoleHandler(BackgroundThreadExecutor):
         """
         super().stop()
         self.console_kit.stop_kits()
+
+    def stop_and_join(self: Self) -> None:
+        """Stop console input and wait up to five seconds for the console thread, unless called from it.
+        
+        :return: No return value.
+        """
+        self.stop()
+        # The console thread is never started when disable_console_thread is set.
+        if self.is_thread_alive() and not self.is_on_thread():
+            self.join(timeout=5)
+            if self.is_thread_alive():
+                self.runtime.logger.warning('Console executor did not stop within five seconds')

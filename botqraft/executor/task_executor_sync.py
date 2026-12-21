@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 T = TypeVar('T')
 import threading
+import time
 from concurrent.futures import Future
 from mcdreforged.executor.task_executor_sync import SyncTaskExecutor
 from mcdreforged.executor.task_executor_common import TaskExecutorBase, TaskDoneFuture
@@ -59,8 +60,7 @@ class TaskExecutor(SyncTaskExecutor):
         
         :return: Result of the operation.
         """
-        # Runtime stop requests are coordinated by Runtime's bounded join; soft_stop
-        # inserts the native sentinel and therefore does not abandon queued work.
+        # Only the sentinel stops the loop so queued work can finish during shutdown.
         return super(TaskExecutorBase, self).should_keep_looping()
 
     def get_running_plugin(self: Self) -> AbstractPlugin | None:
@@ -76,6 +76,32 @@ class TaskExecutor(SyncTaskExecutor):
         :return: No return value.
         """
         self._SyncTaskExecutor__task_queue.put(self._SyncTaskExecutor__soft_stop_sentinel)
+
+    def stop_and_join(self: Self, deadline: float) -> TimeoutError | None:
+        """Let queued work finish, then wait for the executor thread until the shared shutdown deadline.
+        
+        :param deadline: ``time.monotonic()`` value after which waiting stops.
+        :return: None once the thread has exited; otherwise the TimeoutError already assigned to this executor's
+            pending futures, for the caller to pass to other owners.
+        """
+        self.soft_stop()
+        elapsed = 0
+        while (remaining := deadline - time.monotonic()) > 0:
+            self.join(timeout=min(1, remaining))
+            if not self.get_thread().is_alive():
+                return None
+            elapsed += 1
+            if elapsed in (10, 30, 60, 120, 300, 600):
+                self.runtime.logger.warning('Synchronous executor still alive after %s seconds', elapsed)
+                stack = self.get_thread_stack()
+                if stack is not None:
+                    for line in stack.get_lines():
+                        self.runtime.logger.warning('%s', line)
+        if not self.get_thread().is_alive():
+            return None
+        error = TimeoutError('Synchronous shutdown deadline exceeded; running threads were not killed')
+        self.finish_pending(error)
+        return error
 
     def tick(self: Self) -> None:
         """Execute the next queued task and preserve its completion or cancellation result.

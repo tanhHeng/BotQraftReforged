@@ -367,70 +367,49 @@ class Runtime:
             self.state = RuntimeState.STOPPING
             self._exit_requested.set()
             if hasattr(self, 'console_handler'):
-                self.console_handler.stop()
-                # The console thread is never started when disable_console_thread is set.
-                if self.console_handler.is_thread_alive() and not self.console_handler.is_on_thread():
-                    self.console_handler.join(timeout=5)
-                    if self.console_handler.is_thread_alive():
-                        self.logger.warning('Console executor did not stop within five seconds')
+                self.console_handler.stop_and_join()
             if hasattr(self, 'sender'):
                 self.sender.close()
             deadline = time.monotonic() + (10 if interrupted else 600)
             if self._async_started:
-                from botqraft.plugin.plugin_event import PluginEvents
-                if self._was_ready:
-                    self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_STOP, ())
-                for plugin in list(self.plugin_manager.get_regular_plugins()):
-                    try:
-                        completion = self.sync_task_executor.submit(partial(self.plugin_manager.unload_plugin, plugin), operation='plugin unload')
-                        operation = completion.result(timeout=max(0, deadline - time.monotonic()))
-                        operation.result(timeout=max(0, deadline - time.monotonic()))
-                    except TimeoutError as error:
-                        report_error(error, self.logger, 'plugin shutdown deadline')
-                        break
+                self._shutdown_plugins(deadline)
             if self._sync_started:
-                self.sync_task_executor.soft_stop()
-                for elapsed in range(10 if interrupted else 600):
-                    remaining = max(0, deadline - time.monotonic())
-                    if remaining == 0:
-                        break
-                    self.sync_task_executor.join(timeout=min(1, remaining))
-                    if not self.sync_task_executor.get_thread().is_alive():
-                        break
-                    if elapsed + 1 in (10, 30, 60, 120, 300, 600):
-                        self.logger.warning('Synchronous executor still alive after %s seconds', elapsed + 1)
-                        stack = self.sync_task_executor.get_thread_stack()
-                        if stack is not None:
-                            for line in stack.get_lines():
-                                self.logger.warning('%s', line)
-                if self.sync_task_executor.get_thread().is_alive():
-                    error = TimeoutError('Synchronous shutdown deadline exceeded; running threads were not killed')
-                    self.sync_task_executor.finish_pending(error)
+                error = self.sync_task_executor.stop_and_join(deadline)
+                if error is not None:
                     self.plugin_manager.finish_pending(error)
                     report_error(error, self.logger, 'Runtime shutdown')
                 self._sync_started = False
             if self._async_started:
-                self._stop_async(deadline)
+                self.async_task_executor.stop_and_join(deadline)
+                self._async_started = False
             if self._network_started:
-                try:
-                    self.network_loop.submit(self._close_network(), operation='network stop').result(timeout=self.config.http.timeout + 15)
-                except Exception as error:
-                    report_error(error, self.logger, 'network stop')
-                finally:
-                    self.network_loop.stop()
-                    self._network_started = False
+                self._stop_network()
             from botqraft.plugin.si.qq_server_interface_mixin import ServerInterfaceMixin
             if ServerInterfaceMixin._instance is getattr(self, 'server_interface', None):
                 ServerInterfaceMixin._instance = None
             self.state = RuntimeState.FAILED if failed else RuntimeState.STOPPED
 
-    def _stop_async(self: Self, deadline: float) -> None:
-        self.async_task_executor.stop()
-        self.async_task_executor.join(timeout=max(0, deadline - time.monotonic()))
-        if self.async_task_executor.get_thread().is_alive():
-            self.async_task_executor.finish_pending(TimeoutError('Async shutdown deadline exceeded'))
-            self.logger.warning('Async executor exceeded shutdown deadline')
-        self._async_started = False
+    def _shutdown_plugins(self: Self, deadline: float) -> None:
+        from botqraft.plugin.plugin_event import PluginEvents
+        if self._was_ready:
+            self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_STOP, ())
+        for plugin in list(self.plugin_manager.get_regular_plugins()):
+            try:
+                completion = self.sync_task_executor.submit(partial(self.plugin_manager.unload_plugin, plugin), operation='plugin unload')
+                operation = completion.result(timeout=max(0, deadline - time.monotonic()))
+                operation.result(timeout=max(0, deadline - time.monotonic()))
+            except TimeoutError as error:
+                report_error(error, self.logger, 'plugin shutdown deadline')
+                break
+
+    def _stop_network(self: Self) -> None:
+        try:
+            self.network_loop.submit(self._close_network(), operation='network stop').result(timeout=self.config.http.timeout + 15)
+        except Exception as error:
+            report_error(error, self.logger, 'network stop')
+        finally:
+            self.network_loop.stop()
+            self._network_started = False
 
     async def _close_network(self: Self) -> None:
         await self.gateway.close()

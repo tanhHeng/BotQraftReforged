@@ -10,6 +10,7 @@ if TYPE_CHECKING:
 T = TypeVar('T')
 import asyncio
 import threading
+import time
 from concurrent.futures import Future
 from mcdreforged.executor.task_executor_async import AsyncTaskExecutor as NativeAsyncTaskExecutor
 from mcdreforged.executor.task_executor_common import TaskExecutorBase, TaskDoneFuture
@@ -126,6 +127,18 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         loop = self._AsyncTaskExecutor__event_loop
         event = self._AsyncTaskExecutor__stop_event
         if loop is not None and event is not None: loop.call_soon_threadsafe(event.set)
+
+    def stop_and_join(self: Self, deadline: float) -> None:
+        """Stop the loop, wait for it until the shared shutdown deadline, then fail futures still pending.
+        
+        :param deadline: ``time.monotonic()`` value after which waiting stops.
+        :return: No return value.
+        """
+        self.stop()
+        self.join(timeout=max(0, deadline - time.monotonic()))
+        if self.get_thread().is_alive():
+            self.finish_pending(TimeoutError('Async shutdown deadline exceeded'))
+            self.runtime.logger.warning('Async executor exceeded shutdown deadline')
 
     def loop(self: Self) -> None:
         """Run the executor-owned asynchronous loop.
