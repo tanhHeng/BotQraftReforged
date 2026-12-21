@@ -54,7 +54,6 @@ class Runtime:
         self._async_started = False
         self._network_started = False
         self._was_ready = False
-        self._callbacks_ready = False
         self.builtin_command_root = None
 
     def get_config(self: Self) -> Config:
@@ -87,13 +86,13 @@ class Runtime:
         return self.server_interface
 
     def add_config_changed_callback(self: Self, callback: Callable[[Config, bool], None]) -> None:
-        """Register a configuration callback and invoke it immediately once callbacks are ready.
+        """Register a configuration callback and invoke it immediately once local initialization has finished.
         
         :param callback: Callback receiving the active configuration and logging flag.
         :return: No return value.
         """
         self._config_callbacks.append(callback)
-        if self._callbacks_ready:
+        if self._initialized:
             callback(self.config, False)
 
     def create_internal_translator(self: Self, prefix: str) -> _InternalTranslator:
@@ -201,7 +200,6 @@ class Runtime:
         self.panel_synchronizer = PanelSynchronizer(self)
         self.event_dispatcher = EventDispatcher(self)
         self._initialized = True
-        self._callbacks_ready = True
         self.on_config_changed(log=False)
 
     def on_config_changed(self: Self, *, log: bool = False) -> None:
@@ -217,11 +215,8 @@ class Runtime:
         for callback in self._config_callbacks:
             callback(self.config, log)
         if self._network_started:
-            self.network_loop.submit(self._apply_network_config(), operation='configuration apply')
+            self.network_loop.submit(self.gateway.apply_config(), operation='configuration apply')
         self.on_registry_changed()
-
-    async def _apply_network_config(self: Self) -> None:
-        await self.gateway.apply_config()
 
     def load_config(self: Self, *, log: bool = False) -> bool:
         """Reload configuration and notify registered services of the change.
