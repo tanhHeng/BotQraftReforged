@@ -94,12 +94,12 @@ class ApiClient:
         :return: No return value.
         """
         self.runtime = runtime
-        self._session = None
+        self._session: aiohttp.ClientSession | None = None
         self._closed = False
         self._base_url = self.BASE_URL
         self.token_provider = AccessTokenProvider(runtime, self._request)
-        self._panel_writes = deque()
-        self._panel_queries = deque()
+        self._panel_writes: deque[float] = deque()
+        self._panel_queries: deque[float] = deque()
         self._panel_write_lock = asyncio.Lock()
         self._panel_query_lock = asyncio.Lock()
 

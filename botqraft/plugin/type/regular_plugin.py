@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from typing_extensions import Self
 
 if TYPE_CHECKING:
+    from types import ModuleType
     from botqraft.plugin.plugin_manager import PluginManager
 from mcdreforged.plugin.plugin_event import EventListener, PluginEvent
 import re
@@ -27,9 +28,9 @@ class RegularPlugin(Plugin, NativeRegularPlugin):
         Plugin.__init__(self, plugin_manager)
         self.file_path = Path(file_path)
         self.file_name = self.file_path.name
-        self.file_modify_time = None
-        self.entry_module_instance = None
-        self.old_entry_module_instance = None
+        self.file_modify_time: int | None = None
+        self.entry_module_instance: ModuleType | None = None
+        self.old_entry_module_instance: ModuleType | None = None
         self.decorated_event_listeners: list[tuple[str, EventListener]] = []
 
     load = bind_native(NativeRegularPlugin.load, runtime=True)

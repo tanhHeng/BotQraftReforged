@@ -29,7 +29,7 @@ class TaskExecutor(SyncTaskExecutor):
         self.runtime = runtime
         TaskExecutorBase.__init__(self, runtime.logger)
         self._SyncTaskExecutor__task_queue = TaskQueue()
-        self._SyncTaskExecutor__running_plugin = None
+        self._SyncTaskExecutor__running_plugin: AbstractPlugin | None = None
         self._SyncTaskExecutor__active_futures = set()
         self._pending_lock = threading.RLock()
         self._SyncTaskExecutor__soft_stop_sentinel = TaskQueueItem(lambda: None, TaskPriority.SENTINEL, None, Future())

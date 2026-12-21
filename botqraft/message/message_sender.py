@@ -48,19 +48,20 @@ class MessageSender:
         """
         self.runtime = runtime
         self._lock = RLock()
-        self._passive = {}
-        self._expirations = []
+        self._passive: dict[tuple[str, str, str, str], _Passive] = {}
+        self._expirations: list[tuple[float, tuple[str, str, str, str] | tuple[str, str]]] = []
         self._interactions: dict[str, float | None] = {}
-        self._expiry_timer = None
+        self._expiry_timer: Timer | None = None
+        self._timer_deadline: float
         self._timer_generation = 0
         self._closed = False
-        self._time_observation = None
+        self._time_observation: tuple[float, float, str] | None = None
         self._time_warning_generation = 0
         # Strong references: the event loop only keeps weak references to running tasks.
-        self._image_cleanups: set[asyncio.Task] = set()
+        self._image_cleanups: set[asyncio.Task[None]] = set()
 
 
-    def get_time_observation(self):
+    def get_time_observation(self: Self) -> tuple[float, float, str] | None:
         """Return the latest valid receive-time clock observation."""
         with self._lock:
             return self._time_observation

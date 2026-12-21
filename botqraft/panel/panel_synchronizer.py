@@ -64,15 +64,15 @@ class PanelSynchronizer:
         self._lock = RLock()
         self._capture_lock = RLock()
         self._status = {scope: PanelStatus(scope) for scope in self.SCOPES}
-        self._desired = {scope: () for scope in self.SCOPES}
-        self._confirmed = {scope: None for scope in self.SCOPES}
-        self._invalid = {}
-        self._retry_at = {}
-        self._worker = None
+        self._desired: dict[str, tuple[PanelItem, ...]] = {scope: () for scope in self.SCOPES}
+        self._confirmed: dict[str, tuple[PanelItem, ...] | None] = {scope: None for scope in self.SCOPES}
+        self._invalid: dict[str, Exception] = {}
+        self._retry_at: dict[str, float] = {}
+        self._worker: Future[None] | None = None
         self._closed = False
         self._rebuild_started = False
         self._initialized = False
-        self._delay_notice = None
+        self._delay_notice: tuple[tuple[str, ...], str] | None = None
 
     def get_status(self: Self, scope: str | Scene) -> PanelStatus:
         """Read an immutable snapshot of one conversation panel's status.

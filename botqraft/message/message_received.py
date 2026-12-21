@@ -26,7 +26,7 @@ class QQMessageReceived(QQEvent):
         super().__init__(runtime, payload)
         self.received_at = time.monotonic()
         self.message_data = model
-        self._command_source = None
+        self._command_source: QQCommandSource | None = None
         scene = Scene.C2C if self.event_type == 'C2C_MESSAGE_CREATE' else Scene.GROUP
         raw = self.raw_payload['d']
         author = raw.get('author')

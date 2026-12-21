@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 from typing_extensions import Self
 
 if TYPE_CHECKING:
+    from concurrent.futures import Future
     from botqraft.runtime import Runtime
 import asyncio
 from enum import Enum
@@ -45,13 +46,13 @@ class GatewayClient:
         """
         self.runtime = runtime
         self.state = GatewayState.CREATED
-        self._ws = None
-        self._runner = None
-        self._first_ready = None
+        self._ws: aiohttp.ClientWebSocketResponse | None = None
+        self._runner: Future[None] | None = None
+        self._first_ready: asyncio.Future[None] | None = None
         self._closing = False
-        self._sequence = None
+        self._sequence: int | None = None
         self._ack_pending = False
-        self._gateway_url = None
+        self._gateway_url: str | None = None
         self._last_identify = 0.0
         self._last_discovery = float('-inf')
         self._intents = runtime.get_config().gateway.intent_mask

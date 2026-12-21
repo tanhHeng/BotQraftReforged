@@ -6,6 +6,7 @@ from typing_extensions import Self
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from mcdreforged.command.builder.nodes.basic import Literal
     from botqraft.config import Config
     from botqraft.logging.logger import Logger
     from botqraft.message.qtext.text import QText, QMarkdown
@@ -50,13 +51,13 @@ class Runtime:
         self.state = RuntimeState.CREATED
         self._exit_requested = threading.Event()
         self._stop_lock = threading.RLock()
-        self._config_callbacks = []
+        self._config_callbacks: list[Callable[[Config, bool], None]] = []
         self._initialized = False
         self._sync_started = False
         self._async_started = False
         self._network_started = False
         self._was_ready = False
-        self.builtin_command_root = None
+        self.builtin_command_root: Literal | None = None
 
     def get_config(self: Self) -> Config:
         """Return the active standalone configuration.

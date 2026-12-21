@@ -25,4 +25,4 @@ class QQEvent:
         self.sequence = self.raw_payload.get('s')
         self.data = copy.deepcopy(self.raw_payload.get('d'))
         self.model_parse_failed = False
-        self.parse_error = None
+        self.parse_error: TypeError | ValueError | KeyError | None = None

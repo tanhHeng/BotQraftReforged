@@ -65,16 +65,16 @@ class PromptToolkitWrapper:
         :return: No return value.
         """
         self.console_handler = console_handler
-        self.prompt_session = None
-        self.stdout_proxy = None
+        self.prompt_session: ConsolePromptSession | None = None
+        self.stdout_proxy: MCDRStdoutProxy | None = None
         self.pt_enabled = False
         self._stopped = threading.Event()
         self._state_lock = threading.Lock()
-        self._real_stdout = None
-        self._real_stderr = None
-        self._basic_input = queue.Queue()
-        self._basic_requests = queue.Queue()
-        self._basic_reader = None
+        self._real_stdout: TextIO | None = None
+        self._real_stderr: TextIO | None = None
+        self._basic_input: queue.Queue[str | Exception] = queue.Queue()
+        self._basic_requests: queue.Queue[bool] = queue.Queue()
+        self._basic_reader: threading.Thread | None = None
 
     def start_kits(self: Self) -> None:
         """Enable the native advanced console when the terminal supports it.

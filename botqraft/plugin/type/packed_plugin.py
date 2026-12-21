@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 from typing_extensions import Self
 
 if TYPE_CHECKING:
+    from zipfile import ZipFile
     from botqraft.plugin.plugin_manager import PluginManager
 from pathlib import Path
 from mcdreforged.plugin.type.packed_plugin import PackedPlugin as NativePackedPlugin
@@ -20,8 +21,8 @@ class PackedPlugin(MultiFilePlugin, NativePackedPlugin):
         :return: No value is returned.
         """
         super().__init__(plugin_manager, file_path)
-        self._PackedPlugin__zip_file_cache = None
-        self._PackedPlugin__file_sha256 = None
+        self._PackedPlugin__zip_file_cache: ZipFile | None = None
+        self._PackedPlugin__file_sha256: str | None = None
 
 
 # Native super() closures must advance through the QQ adapter rather than

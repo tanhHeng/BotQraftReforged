@@ -44,7 +44,7 @@ class QTextBase(ABC):
         if not isinstance(text, str):
             raise TypeError('Message text must be a string')
         self.text = text
-        self._keyboard = None
+        self._keyboard: QKeyboardBase | None = None
         self.set_keyboard(keyboard)
 
     def get_keyboard(self: Self) -> QKeyboardBase | None:

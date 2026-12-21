@@ -9,6 +9,7 @@ from botqraft.plugin.plugin_registry import HelpMessage
 from botqraft.logging.logger import Logger as BotQraftLogger
 
 if TYPE_CHECKING:
+    from mcdreforged.plugin.meta.metadata import Metadata
     from botqraft.plugin.plugin_manager import PluginManager
 from mcdreforged.plugin.type.plugin import AbstractPlugin
 from mcdreforged.plugin.type.common import PluginState
@@ -29,7 +30,7 @@ class Plugin(AbstractPlugin):
         self.runtime = plugin_manager.runtime
         self.state = PluginState.UNINITIALIZED
         self.plugin_registry = PluginRegistry(self, plugin_manager.registry_storage)
-        self._AbstractPlugin__metadata = None
+        self._AbstractPlugin__metadata: Metadata | None = None
         from botqraft.plugin.si.plugin_server_interface import QQPluginServerInterface
         self.server_interface = QQPluginServerInterface(self.runtime, self)
 

@@ -59,7 +59,7 @@ class PluginRegistry(NativePluginRegistry):
         :return: Initialize the plugin's registry.
         """
         super().__init__(plugin, target_storage)
-        self._legacy_listener_ids = set()
+        self._legacy_listener_ids: set[tuple[int, str]] = set()
 
     def clear(self: Self) -> None:
         """Clear native registrations and legacy listener provenance.
@@ -94,8 +94,8 @@ class PluginRegistryStorage(NativePluginRegistryStorage):
         :return: Initialize aggregate help and listener provenance storage.
         """
         super().__init__(plugin_manager)
-        self.panel_help_messages = []
-        self._legacy_listener_ids = set()
+        self.panel_help_messages: list[NativeHelpMessage] = []
+        self._legacy_listener_ids: set[tuple[int, str]] = set()
 
     def clear(self: Self) -> None:
         """Clear native and QQ aggregate registration data.

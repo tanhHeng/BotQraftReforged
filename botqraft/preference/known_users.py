@@ -25,7 +25,7 @@ class KnownUserStore:
         """
         self.runtime = runtime
         self.path = Path(path)
-        self._users = {}
+        self._users: dict[str, User] = {}
         self._lock = threading.RLock()
 
     def load(self: Self) -> None:

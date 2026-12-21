@@ -23,10 +23,10 @@ class AccessTokenProvider:
         """
         self.runtime = runtime
         self._request = request
-        self._token = None
+        self._token: str | None = None
         self._expires_at = 0.0
-        self._refresh_task = None
-        self._timer = None
+        self._refresh_task: asyncio.Task[str] | None = None
+        self._timer: asyncio.TimerHandle | None = None
         self._closed = False
         runtime.logger.secret_filter.add(runtime.get_config().secret)
         self.refresh_generation = 0

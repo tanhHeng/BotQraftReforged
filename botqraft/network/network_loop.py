@@ -24,14 +24,14 @@ class NetworkLoop:
         """
         self.runtime = runtime
         self.logger = runtime.logger
-        self._loop = None
-        self._thread = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: Thread | None = None
         self._ready = Event()
         self._startup_error: BaseException | None = None
         self._lock = RLock()
         self._accepting = False
         self._stopped = False
-        self._pending = {}
+        self._pending: dict[Future[Any], tuple[str, asyncio.Task[None] | None]] = {}
 
     def start(self: Self) -> None:
         """Start the network thread and wait until it accepts submissions.

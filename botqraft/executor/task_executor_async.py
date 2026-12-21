@@ -28,12 +28,12 @@ class AsyncTaskExecutor(NativeAsyncTaskExecutor):
         self._ready = threading.Event()
         self._startup_error: BaseException | None = None
         self._AsyncTaskExecutor__stop_flag = False
-        self._AsyncTaskExecutor__event_loop = None
-        self._AsyncTaskExecutor__stop_event = None
+        self._AsyncTaskExecutor__event_loop: asyncio.AbstractEventLoop | None = None
+        self._AsyncTaskExecutor__stop_event: asyncio.Event | None = None
         # Live tasks only: completed tasks leave the set at once so their results are not retained.
         self._tasks: set[asyncio.Task[Any]] = set()
         self._future_lock = threading.RLock()
-        self._delivered_futures = set()
+        self._delivered_futures: set[Future[Any]] = set()
         self.set_name('AsyncTaskExecutor')
 
     def get_event_loop(self: Self) -> asyncio.AbstractEventLoop | None:

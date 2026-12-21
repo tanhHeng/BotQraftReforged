@@ -26,7 +26,7 @@ class PreferenceManager(NativePreferenceManager):
         """
         self.runtime = runtime
         self.logger = runtime.logger
-        self.preferences = {}
+        self.preferences: dict[str, PreferenceItem] = {}
         self._PreferenceManager__store_file_path = PREFERENCE_FILE_PATH
 
     @classmethod

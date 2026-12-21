@@ -6,6 +6,7 @@ from botqraft.message.qtext.text import QTextBase
 
 if TYPE_CHECKING:
     from botqraft.runtime import Runtime
+    from mcdreforged.plugin.plugin_registry import PluginCommandHolder
 from mcdreforged.command.command_manager import CommandManager as NativeCommandManager
 from mcdreforged.command.builder import command_builder_utils as utils
 from mcdreforged.command.builder.callback import CallbackError, DirectCallbackInvoker
@@ -49,7 +50,7 @@ class CommandManager(NativeCommandManager):
         """
         self.runtime = runtime
         self.logger = runtime.logger
-        self.root_nodes = {}
+        self.root_nodes: dict[str, list[PluginCommandHolder]] = {}
         self._CommandManager__preserve_command_error_display_flag = False
 
     def matches_root(self: Self, command: str) -> bool:

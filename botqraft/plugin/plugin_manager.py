@@ -6,6 +6,7 @@ from typing_extensions import Self, TypedDict, Unpack
 from mcdreforged.plugin.plugin_event import PluginEvent, EventListener
 
 if TYPE_CHECKING:
+    from mcdreforged.plugin.type.plugin import AbstractPlugin
     from botqraft.runtime import Runtime
 
 
@@ -59,16 +60,18 @@ class PluginManager(NativePluginManager):
         """
         self.runtime = runtime
         self.logger = runtime.logger
-        self.plugin_directories = []
+        self.plugin_directories: list[Path] = []
         self._PluginManager__tr = runtime.create_internal_translator('plugin_manager').tr
-        self._PluginManager__plugins = {}
-        self._PluginManager__plugin_file_paths = {}
+        self._PluginManager__plugins: dict[str, AbstractPlugin] = {}
+        self._PluginManager__plugin_file_paths: dict[Path, str] = {}
         self.registry_storage = PluginRegistryStorage(self)
-        self._PluginManager__current_plugin = ContextVar('botqraft_current_plugin', default=None)
+        self._PluginManager__current_plugin: ContextVar[AbstractPlugin | None] = ContextVar('botqraft_current_plugin', default=None)
         self._PluginManager__mani_lock = threading.RLock()
-        self._PluginManager__mani_thread = None
-        self._PluginManager__mani_queue = queue.Queue()
-        self._operation_futures = set()
+        self._PluginManager__mani_thread: threading.Thread | None = None
+        self._PluginManager__mani_queue: queue.Queue[
+            tuple[Callable[[], PluginOperationResult], Future[PluginOperationResult]]
+        ] = queue.Queue()
+        self._operation_futures: set[Future[PluginOperationResult]] = set()
         self._operation_lock = threading.RLock()
         runtime.add_config_changed_callback(self._PluginManager__on_mcdr_config_loaded)
 
