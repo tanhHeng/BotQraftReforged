@@ -38,7 +38,9 @@ source.reply('想查哪一天的天气？', suggestions=['今天', '明天', '�
 
 传入列表或元组，最多 3 条，每条都要是非空白字符串。空列表表示不加建议。群聊和私聊都会检查这些参数，图片、视频和文件不能附带建议。
 
-按 [QQ 的规定](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)，每条建议最多 20 个汉字。框架不检查长度，超长时怎么处理由平台决定，所以请尽量写短一点。
+建议只显示在会话的最后一条消息下面，之后一有新消息，它就会消失。所以要连发几条消息时，把建议放在最后一条。
+
+按 [QQ 的规定](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)，每条建议最多 20 个汉字。框架不检查长度；只要有一条超长，QQ 就会拒绝整条消息，返回的 Future 会报告 `PlatformError`，`err_code` 为 `40011021`。2026 年 12 月 23 日实测，20 个汉字和 40 个英文字母都能发送，21 个汉字会被拒绝。
 
 ## 私聊回复
 
@@ -48,9 +50,11 @@ source.reply('想查哪一天的天气？', suggestions=['今天', '明天', '�
 source.reply_private('你还有 3 次查询机会。', suggestions=['查询明细'])
 ```
 
-用户必须是机器人的好友，否则 QQ 会拒绝发送，返回的 Future 会报告 `PlatformError`。私聊回复和群内回复共用原群消息的 [60 分钟有效期和回复次数](#在有效期内回复)。如果用户本来就在 C2C 私聊里提问，同样的写法就相当于 `source.reply(...)`。`reply_private` 不支持引用消息。
+用户必须是机器人的好友，否则 QQ 会拒绝发送，返回的 Future 会报告 `PlatformError`。私聊回复和群内回复共用原群消息的 [60 分钟有效期和回复次数](#在有效期内回复)。如果用户本来就在 C2C 私聊里提问，同样的写法就相当于 `source.reply(...)`。
 
-[QQ 的单聊消息接口](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)要求收件人是原群消息的发送者。实际收到的消息日志中，群消息的 `author.id` 与同一用户的 C2C `user_openid` 一致。框架用它来私聊回复，官方文档未明确说明这两个字段相等。
+`reply_private` 不支持引用消息：实测在私聊里引用群消息会被 QQ 拒绝，`err_code` 为 `40034138`。需要说明在回答哪个问题时，把问题写进回复正文就好。
+
+[QQ 的单聊消息接口](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)要求收件人是原群消息的发送者。框架使用群消息的 `author.id` 作为私聊地址，真机上可以送达；官方文档未明确说明它与 C2C 的 `user_openid` 相等。
 
 ## 使用原始来源
 
@@ -96,6 +100,8 @@ def greet_new_group(server: QQPluginServerInterface, event: QQEvent):
 ```
 
 这个事件必须带有有效的原始事件 ID、群 OpenID 和平台时间，并且已经登记了被动上下文。前面说的有效期和平台限制在这里同样适用。其他类型的事件，请用各自的处理接口。
+
+目前，回复 `GROUP_BOT_RECV_SCOPE_CHANGE` 会被 QQ 拒绝，`err_code` 为 `40034027`。[官方文档](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html)把它列为可回复的事件，但 2026 年 12 月 23 日实测，接收范围改为“全部”或“仅 @ 和上下文”时都不能回复。监听这个事件不受影响；想在范围变更后通知群成员，可以用[主动发送](sending.md#主动发送)。
 
 想拿到发送回执，就调用 `server.reply_event(event, message, return_future=True)`。发送回执就是发送成功后返回的结果对象。想展示引用时，可以传入同一会话、带有效索引的 `refer_msg`，规则见[引用消息](sending.md#引用消息)。
 
