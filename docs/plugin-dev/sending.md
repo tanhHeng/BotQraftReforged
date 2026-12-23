@@ -117,6 +117,27 @@ def remove_received_message(server: QQPluginServerInterface, event: QQMessageRec
 
 撤回默认返回 `None`，表示请求已经提交。传入 `return_future=True` 后，返回的是 `concurrent.futures.Future`，确认撤回成功时，它的结果是 `None`。
 
+群消息可能在你动手之前就已经撤回了。这时 Future 会报告 `MessageAlreadyDeletedError`，从 `botqraft.api.exception` 导入。消息已经不在了，通常不用再当作失败处理：
+
+```python
+import asyncio
+
+from botqraft.api.event import QQMessageReceived
+from botqraft.api.exception import MessageAlreadyDeletedError
+from botqraft.api.types import QQPluginServerInterface
+
+async def ensure_removed(server: QQPluginServerInterface, event: QQMessageReceived):
+    try:
+        await asyncio.wrap_future(server.delete_message(event, return_future=True))
+    except MessageAlreadyDeletedError as error:
+        who = 'this bot' if error.by_bot else 'another member'
+        server.logger.info('The message was already recalled by %s', who)
+```
+
+`by_bot` 为 `True` 表示本机器人已经撤回过这条消息，为 `False` 表示其他成员已经撤回了它。`MessageAlreadyDeletedError` 是 `PlatformError` 的子类，`err_code` 等字段照常可读；两者要分别处理时，把它写在 `except PlatformError` 前面。
+
+平台因为其他原因明确拒绝撤回时，仍然是普通的 `PlatformError`，例如消息发出超过 2 分钟（`err_code` 为 `40064004`），或机器人没有撤回权限。
+
 ## 处理发送结果
 
 发送、回复和撤回的参数、目标和连接状态，在提交时就会检查，有问题会立刻抛出错误。HTTP 和平台错误则通过 Future 报告。

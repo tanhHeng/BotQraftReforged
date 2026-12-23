@@ -19,7 +19,7 @@ import aiohttp
 from botqraft.logging.logger import log_raw_response
 
 from .access_token_provider import AccessTokenProvider
-from .exception import ErrorCategory, NetworkError, PlatformError, ResultUnknownError, sanitize
+from .exception import ErrorCategory, MessageAlreadyDeletedError, NetworkError, PlatformError, ResultUnknownError, sanitize
 
 
 # Categories derive from the documented public and per-interface numeric tables.
@@ -36,6 +36,10 @@ _INVALID = {11251, 11261, 11262, 11275, 12002, 22006, 304061, 304062, 304080,
             40034009, 40034010, 40034011, 40034024, 40034025, 40034026, 40034027,
             40034029, 40034106, 40034108, 40034109, 40034124, 40034128, 40054005,
             40054007, 40054010, 40054018, 40061001, 40061002, 40064004}
+
+# Deletion rejections for a recalled message, mapped to whether this bot recalled it:
+# https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages_message_id.delete.html
+_DELETED_BY_BOT = {40064010: True, 40064009: False}
 
 
 def _category(status: int, code: int | None, credential: bool) -> ErrorCategory:
@@ -239,9 +243,18 @@ class ApiClient:
         
         :param route: Validated conversation route.
         :param id: Platform message or interaction identifier.
+        :raises MessageAlreadyDeletedError: The message was already recalled.
         """
-        await self._request('DELETE', f'{route.path}/messages/{_id(id, "message id")}',
-                            operation='delete message', allow_empty=True)
+        try:
+            await self._request('DELETE', f'{route.path}/messages/{_id(id, "message id")}',
+                                operation='delete message', allow_empty=True)
+        except PlatformError as error:
+            if error.err_code not in _DELETED_BY_BOT:
+                raise
+            raise MessageAlreadyDeletedError(
+                error.reason, by_bot=_DELETED_BY_BOT[error.err_code], category=error.category,
+                http_code=error.http_code, err_code=error.err_code, message=error.message,
+                trace_id=error.trace_id, retry_after=error.retry_after) from None
 
     async def upload_media_url(self: Self, route: Route, file_type: int, url: str, file_name: str | None) -> dict[str, Any]:
         """Ask QQ to download a public URL into the conversation's media store without sending a message.

@@ -88,6 +88,19 @@ class PlatformError(NetworkError):
     """A definite rejection supported by HTTP or documented business evidence."""
 
 
+class MessageAlreadyDeletedError(PlatformError):
+    """A message deletion rejected because the message was already recalled."""
+    def __init__(self: Self, reason: str, *, by_bot: bool, **evidence: Unpack[_FailureEvidence]) -> None:
+        """Record who recalled the message together with the platform's rejection evidence.
+
+        :param reason: Sanitized human-readable failure reason.
+        :param by_bot: True when this bot already recalled the message, False when another member did.
+        :param evidence: Typed optional HTTP and business failure evidence.
+        """
+        self.by_bot = by_bot
+        super().__init__(reason, **evidence)
+
+
 class ResultUnknownError(NetworkError):
     """The platform may have applied this operation. Never replay automatically."""
     def __init__(self: Self, reason: str, **evidence: Unpack[_FailureEvidence]) -> None:

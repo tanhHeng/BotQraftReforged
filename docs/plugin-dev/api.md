@@ -70,16 +70,17 @@ QQ 消息、翻译与键盘。用法见[Markdown 消息与文本交互](markdown
 
 ## `botqraft.api.exception`
 
-| 公开对象                        | 用途                                                                                                    |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `UnsupportedOperationError`     | 调用的 MCDR 接口在 QQ 侧没有对应能力时抛出，例如 Minecraft 服务端操作、插件命令来源、手动派发内置事件。 |
-| `RuntimeNotReadyError`          | 实例状态不接受当前操作，例如停止后注册或调度任务。                                                      |
-| `PassiveReplyExpiredError`      | 被动回复上下文过期（群聊和 C2C 都是 60 分钟）或未登记。                                                 |
-| `NetworkError`                  | 网络和平台失败的公开异常基类，表示操作确定没有完成。                                                    |
-| `PlatformError`、`GatewayError` | `NetworkError` 的子类：平台有证据地明确拒绝、网关连接失败。                                             |
-| `NotReadyError`                 | 运行时或网关未就绪时同步拒绝 QQ 操作。它是 `RuntimeNotReadyError` 的子类，不属于 `NetworkError`。       |
-| `ResultUnknownError`            | `NetworkError` 的子类：平台可能已经执行操作，结果尚未确认，不要自动重试。                               |
-| `ErrorCategory`                 | 稳定的失败分类枚举。                                                                                    |
+| 公开对象                        | 用途                                                                                                                     |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `UnsupportedOperationError`     | 调用的 MCDR 接口在 QQ 侧没有对应能力时抛出，例如 Minecraft 服务端操作、插件命令来源、手动派发内置事件。                  |
+| `RuntimeNotReadyError`          | 实例状态不接受当前操作，例如停止后注册或调度任务。                                                                       |
+| `PassiveReplyExpiredError`      | 被动回复上下文过期（群聊和 C2C 都是 60 分钟）或未登记。                                                                  |
+| `NetworkError`                  | 网络和平台失败的公开异常基类，表示操作确定没有完成。                                                                     |
+| `PlatformError`、`GatewayError` | `NetworkError` 的子类：平台有证据地明确拒绝、网关连接失败。                                                              |
+| `MessageAlreadyDeletedError`    | `PlatformError` 的子类：要撤回的消息已经撤回过了。`by_bot` 说明是不是本机器人撤回的，见[撤回消息](sending.md#撤回消息)。 |
+| `NotReadyError`                 | 运行时或网关未就绪时同步拒绝 QQ 操作。它是 `RuntimeNotReadyError` 的子类，不属于 `NetworkError`。                        |
+| `ResultUnknownError`            | `NetworkError` 的子类：平台可能已经执行操作，结果尚未确认，不要自动重试。                                                |
+| `ErrorCategory`                 | 稳定的失败分类枚举。                                                                                                     |
 
 判断失败原因时，请看 `NetworkError` 的 `category`、`http_code`、`err_code`、`code`、`trace_id`；异常文字只用于阅读和诊断。遇到 `ResultUnknownError` 时，先核实结果，再决定要不要提交，保证每项操作只执行一次。具体怎么处理结果，见[回复消息](reply.md#处理提交与网络错误)。
 
