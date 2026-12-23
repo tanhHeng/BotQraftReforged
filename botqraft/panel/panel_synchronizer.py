@@ -7,6 +7,7 @@ from enum import Enum
 import json
 import os
 from pathlib import Path
+import random
 from threading import RLock
 import time
 from typing import TYPE_CHECKING, TypeAlias
@@ -22,6 +23,24 @@ if TYPE_CHECKING:
     from botqraft.runtime import Runtime
 
 PanelItem: TypeAlias = tuple[str, str, bool]
+
+_MAX_RETRIES = 5
+_RETRY_BASE = 6
+
+
+@dataclass
+class _Retry:
+    count: int = 0
+    backoff_until: float = 0
+    platform_until: float = 0
+
+    def reset_budget(self: Self) -> None:
+        # A new version does not override QQ's Retry-After for this scope.
+        self.count = 0
+        self.backoff_until = 0
+
+    def delay(self: Self, now: float) -> float:
+        return max(self.backoff_until, self.platform_until) - now
 
 
 class PanelState(str, Enum):
@@ -66,7 +85,7 @@ class PanelSynchronizer:
         self._desired: dict[str, tuple[PanelItem, ...]] = {scope: () for scope in self.SCOPES}
         self._confirmed: dict[str, tuple[PanelItem, ...] | None] = {scope: None for scope in self.SCOPES}
         self._invalid: dict[str, Exception] = {}
-        self._retry_at: dict[str, float] = {}
+        self._retries = {scope: _Retry() for scope in self.SCOPES}
         self._worker: Future[None] | None = None
         self._closed = False
         self._rebuild_started = False
@@ -130,6 +149,7 @@ class PanelSynchronizer:
                 changed = (desired != self._desired[scope] or discarded != old.undisplayed_prefixes or
                            str(error) != str(self._invalid.get(scope)))
                 if changed:
+                    self._retries[scope].reset_budget()
                     self._desired[scope] = desired
                     self._status[scope] = replace(old, desired_version=old.desired_version + 1,
                                                   undisplayed_prefixes=discarded)
@@ -148,21 +168,36 @@ class PanelSynchronizer:
                     self._status[scope] = replace(self._status[scope], state=PanelState.PENDING,
                                                   reason=None, err_code=None, code=None, http_code=None,
                                                   trace_id=None, next_sync_at=None)
-                    self._retry_at.pop(scope, None)
 
     @staticmethod
     def _payload(items: Sequence[PanelItem]) -> list[dict[str, str | bool]]:
         return [{'type': 'command', 'name': name, 'desc': desc, 'only_admin': admin}
                 for name, desc, admin in items]
 
-    def _failure(self: Self, scope: str, error: Exception) -> None:
+    def _failure(self: Self, scope: str, error: Exception, version: int | None = None) -> None:
         with self._lock:
             status = self._status[scope]
             unknown = isinstance(error, ResultUnknownError)
-            self._status[scope] = replace(status, state=PanelState.UNKNOWN if unknown else PanelState.FAILED,
+            state = PanelState.UNKNOWN if unknown else PanelState.FAILED
+            next_at = None
+            if version is not None and not unknown:
+                retry = self._retries[scope]
+                now = time.monotonic()
+                network_error = error if isinstance(error, NetworkError) else None
+                if network_error is not None and network_error.retry_after:
+                    retry.platform_until = now + network_error.retry_after
+                # Help can change while QQ processes a write. Only an uncertain outcome blocks the new version.
+                if version != status.desired_version:
+                    return
+                if network_error is not None and network_error.retryable and retry.count < _MAX_RETRIES:
+                    retry.backoff_until = now + _RETRY_BASE * 2 ** retry.count + random.uniform(0, 1)
+                    retry.count += 1
+                    state = PanelState.DEFERRED
+                    next_at = time.time() + retry.delay(now)
+            self._status[scope] = replace(status, state=state,
                                           err_code=getattr(error, 'err_code', None), code=getattr(error, 'code', None),
                                           http_code=getattr(error, 'http_code', None), trace_id=getattr(error, 'trace_id', None),
-                                          reason=str(error), next_sync_at=None)
+                                          reason=str(error), next_sync_at=next_at)
         self._persist()
 
     def _persist(self: Self) -> None:
@@ -234,6 +269,7 @@ class PanelSynchronizer:
                 return
             for scope, status in self._status.items():
                 if status.state == PanelState.FAILED and scope not in self._invalid:
+                    self._retries[scope].reset_budget()
                     self._status[scope] = replace(status, state=PanelState.PENDING)
             self._ensure_worker()
 
@@ -258,46 +294,43 @@ class PanelSynchronizer:
         api = self.runtime.api_client
         while not self._closed:
             with self._lock:
-                pending = [scope for scope in self.SCOPES if scope not in self._invalid and
-                           self._status[scope].state not in (PanelState.UNKNOWN, PanelState.FAILED) and
-                           (self._status[scope].desired_version != self._status[scope].confirmed_version)]
-            if not pending:
-                return
-            now = time.monotonic()
-            wait = max(api.panel_write_delay(), min(max(0, self._retry_at.get(scope, 0) - now) for scope in pending))
+                now = time.monotonic()
+                quota = api.panel_write_delay()
+                waits = {scope: max(quota, self._retries[scope].delay(now))
+                         for scope, status in self._status.items() if scope not in self._invalid and
+                         status.state not in (PanelState.UNKNOWN, PanelState.FAILED) and
+                         status.desired_version != status.confirmed_version}
+                if not waits:
+                    return
+                scope = min(waits, key=waits.__getitem__)
+                wait = waits[scope]
+                if wait > 0:
+                    wall_time = time.time()
+                    for name, delay in waits.items():
+                        self._status[name] = replace(self._status[name], state=PanelState.DEFERRED,
+                                                     next_sync_at=wall_time + delay)
+                else:
+                    status = self._status[scope]
+                    desired = self._desired[scope]
+                    version = status.desired_version
+                    if desired == self._confirmed[scope]:
+                        self._status[scope] = replace(status, state=PanelState.ACTIVE, confirmed_version=version,
+                                                      next_sync_at=None, reason=None)
+                        continue
+                    self._status[scope] = replace(status, state=PanelState.SYNCING, next_sync_at=None)
             if wait > 0:
-                next_at = time.time() + wait
-                with self._lock:
-                    for scope in pending:
-                        self._status[scope] = replace(self._status[scope], state=PanelState.DEFERRED, next_sync_at=next_at)
-                notice = (tuple(pending), 'write quota/retry')
+                notice = (tuple(waits), 'write quota/retry')
                 if notice != self._delay_notice:
-                    self.runtime.logger.warning('Panel synchronization deferred: scopes=%s reason=write quota/retry next_sync_at=%s', ','.join(pending), next_at)
+                    self.runtime.logger.warning('Panel synchronization deferred: scopes=%s reason=write quota/retry next_sync_at=%s', ','.join(waits), wall_time + wait)
                     self._delay_notice = notice
                 await asyncio.sleep(min(wait, 1))
                 continue
             self._delay_notice = None
-            scope = next(scope for scope in pending if self._retry_at.get(scope, 0) <= now)
-            with self._lock:
-                status = self._status[scope]
-                desired = self._desired[scope]
-                version = status.desired_version
-                if desired == self._confirmed[scope]:
-                    self._status[scope] = replace(status, state=PanelState.ACTIVE, confirmed_version=version,
-                                                  next_sync_at=None, reason=None)
-                    continue
-                self._status[scope] = replace(status, state=PanelState.SYNCING, next_sync_at=None)
             try:
                 await api.modify_panel(status.panel_id, self._payload(desired))
             except Exception as error:
-                self._failure(scope, error)
+                self._failure(scope, error, version)
                 report_error(error, self.runtime.logger, f'panel {scope} synchronization')
-                if isinstance(error, NetworkError) and error.retryable:
-                    delay = max(6, error.retry_after or 0)
-                    self._retry_at[scope] = time.monotonic() + delay
-                    with self._lock:
-                        self._status[scope] = replace(self._status[scope], state=PanelState.DEFERRED,
-                                                      next_sync_at=time.time() + delay)
                 continue
             with self._lock:
                 self._confirmed[scope] = desired
