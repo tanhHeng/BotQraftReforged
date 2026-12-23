@@ -1,6 +1,6 @@
 {
   "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_groups_group_openid_messages.post.html",
-  "last_updated": "10/28/2026, 12:08:50 PM",
+  "last_updated": "12/18/2026, 5:00:31 PM",
   "fields": {
     "msg_type": {
       "type": "integer",
@@ -51,7 +51,7 @@
   ],
   "event_id_events": [
     "GROUP_ADD_ROBOT",
-    "GROUP_MSG_RECEIVE",
+    "GROUP_BOT_RECV_SCOPE_CHANGE",
     "INTERACTION_CREATE"
   ]
 }

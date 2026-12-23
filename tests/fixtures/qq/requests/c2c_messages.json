@@ -1,6 +1,6 @@
 {
   "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html",
-  "last_updated": "10/28/2026, 11:59:59 AM",
+  "last_updated": "12/18/2026, 2:41:29 PM",
   "fields": {
     "msg_type": {
       "type": "integer",
@@ -48,6 +48,10 @@
     },
     "input_notify": {
       "type": "object",
+      "required": false
+    },
+    "suggest_prompt": {
+      "type": "array",
       "required": false
     }
   },

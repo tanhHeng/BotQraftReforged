@@ -1,0 +1,32 @@
+{
+  "source": "https://bot.q.qq.com/wiki/develop/api-v2/autogen/event/group_member_role_change.html",
+  "last_updated": "12/14/2026, 2:09:47 PM",
+  "event": "GROUP_MEMBER_ROLE_CHANGE",
+  "examples": [
+    {
+      "label": "群成员角色变更",
+      "data": {
+        "timestamp": 1796119332,
+        "group_openid": "C9E1A2F3B4D5E6F7A8B9C0D1E2F3A4B5",
+        "member_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        "op_member_openid": "E7F8A9B0C1D2E3F4A5B6C7D8E9F0A1B2",
+        "member_role": "admin",
+        "previous_member_role": "member",
+        "admin_permissions": [
+          {
+            "permission": "remove_member",
+            "group_authorized": true
+          },
+          {
+            "permission": "recall_others_message",
+            "group_authorized": true
+          },
+          {
+            "permission": "at_all_members",
+            "group_authorized": false
+          }
+        ]
+      }
+    }
+  ]
+}
