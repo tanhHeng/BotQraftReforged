@@ -21,8 +21,10 @@ from botqraft.logging.logger import Logger
 from botqraft.message.message_received import QQMessageReceived
 from botqraft.message.message_receipt import QQMessageReceipt
 from botqraft.message.media import QMediaBase
+from botqraft.message.query_data import GroupAnnouncementPage, GroupBotState, GroupInfo, UserInfo
 from botqraft.message.qtext.text import QMarkdown, QText, QTextBase
-from botqraft.message.user import C2C, Group, Scene, User
+from botqraft.message.user import C2C, Group, Route, Scene, User
+from botqraft.network.exception import NotReadyError
 from botqraft.network.gateway_client import GatewayState
 from botqraft.panel.panel_synchronizer import PanelStatus
 from botqraft.plugin.meta.metadata import Metadata
@@ -301,6 +303,75 @@ class ServerInterfaceMixin:
         :return: A concurrent future resolving to None after the acknowledgement succeeds.
         """
         return self._runtime.sender.respond_interaction(event, code)
+
+    def _query_route(self: Self, target: Group | C2C, kind: type[Group] | type[C2C]) -> Route:
+        if not isinstance(target, kind):
+            raise TypeError(f'target must be {kind.__name__}')
+        route = target.route()
+        if not self._runtime.is_ready():
+            raise NotReadyError('QQ runtime/gateway is not ready for new operations')
+        return route
+
+    def get_user_info(self: Self, target: C2C) -> Future[UserInfo]:
+        """Query the profile and active-message switch of a user who is a friend of the bot.
+
+        :param target: C2C conversation of the user.
+        :return: A concurrent future resolving to the user information. QQ rejects users who are not friends
+            of the bot with err_code 40184001, which fails the future with PlatformError.
+        :raises TypeError: The target is not C2C.
+        :raises ValueError: The target has no valid OpenID.
+        :raises NotReadyError: The runtime is not accepting QQ operations.
+        """
+        route = self._query_route(target, C2C)
+        return self._runtime.network_loop.submit(self._runtime.api_client.get_user_info(route), operation='get user info')
+
+    def get_group_info(self: Self, target: Group) -> Future[GroupInfo]:
+        """Query the basic information of a group. QQ opens this query to whitelisted bots only.
+
+        :param target: Group conversation to query.
+        :return: A concurrent future resolving to the group information. QQ rejects other bots with
+            err_code 11253, which fails the future with PlatformError.
+        :raises TypeError: The target is not Group.
+        :raises ValueError: The target has no valid OpenID.
+        :raises NotReadyError: The runtime is not accepting QQ operations.
+        """
+        route = self._query_route(target, Group)
+        return self._runtime.network_loop.submit(self._runtime.api_client.get_group_info(route), operation='get group info')
+
+    def get_group_bot_state(self: Self, target: Group) -> Future[GroupBotState]:
+        """Query this bot's role, permissions and message settings in a group. QQ opens this query to whitelisted bots only.
+
+        :param target: Group conversation to query.
+        :return: A concurrent future resolving to the bot's state in the group. QQ rejects other bots with
+            err_code 11253, which fails the future with PlatformError.
+        :raises TypeError: The target is not Group.
+        :raises ValueError: The target has no valid OpenID.
+        :raises NotReadyError: The runtime is not accepting QQ operations.
+        """
+        route = self._query_route(target, Group)
+        return self._runtime.network_loop.submit(self._runtime.api_client.get_group_bot_state(route), operation='get group bot state')
+
+    def get_group_announcements(self: Self, target: Group, *, limit: int = 10, cursor: str = '') -> Future[GroupAnnouncementPage]:
+        """Query one page of group announcements. QQ opens this query to whitelisted bots only.
+
+        :param target: Group conversation to query.
+        :param limit: Maximum number of announcements in the page, from 1 through 50.
+        :param cursor: The next_cursor of the previous page; an empty string requests the first page.
+        :return: A concurrent future resolving to the requested page. QQ rejects other bots with
+            err_code 11253, which fails the future with PlatformError.
+        :raises TypeError: The target is not Group, limit is not an integer or cursor is not a string.
+        :raises ValueError: The target has no valid OpenID or limit is out of range.
+        :raises NotReadyError: The runtime is not accepting QQ operations.
+        """
+        if isinstance(limit, bool) or not isinstance(limit, int):
+            raise TypeError('limit must be an integer')
+        if not 1 <= limit <= 50:
+            raise ValueError('limit must be from 1 through 50')
+        if not isinstance(cursor, str):
+            raise TypeError('cursor must be a string')
+        route = self._query_route(target, Group)
+        return self._runtime.network_loop.submit(self._runtime.api_client.get_group_announcements(route, limit, cursor),
+                                                 operation='get group announcements')
 
     def execute_command(self: Self, command: str, source: QQCommandSource) -> None:
         """Execute a received QQ command and let command traversal handle command errors.

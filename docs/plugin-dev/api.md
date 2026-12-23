@@ -51,7 +51,7 @@ QQ 消息、翻译与键盘。用法见[Markdown 消息与文本交互](markdown
 
 ## `botqraft.api.types`
 
-接口、身份、消息数据、交互数据和权限偏好类型。
+接口、身份、消息数据、查询结果、交互数据和权限偏好类型。
 
 | 分类       | 公开对象                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
@@ -60,11 +60,20 @@ QQ 消息、翻译与键盘。用法见[Markdown 消息与文本交互](markdown
 | 收件数据   | `QQMessageReceivedData`、`MessageScene`、`MessageAttachment`、`ARKData`、`MsgElement`                                                   |
 | 消息枚举   | `MessageType`、`MessageSceneSource`、`AttachmentContentType`、`ARKType`                                                                 |
 | 发送回执   | `QQMessageReceipt`、`QQMessageReceiptData`、`MessageExtInfo`                                                                            |
+| 查询结果   | `UserInfo`、`GroupInfo`、`GroupBotState`、`BotPermissionItem`、`GroupAnnouncement`、`GroupAnnouncementPage`                             |
 | 交互数据   | `QQInteractionData`、`InteractionData`、`InteractionResolved`、`InteractionMessageScene`、`AuthorizeData`                               |
 | 交互枚举   | `InteractionType`、`InteractionScene`、`InteractionChatType`、`FeedbackOption`、`InteractionAction`、`AuthorizeScene`、`AuthorizeScope` |
 | 权限与偏好 | `PreferenceItem`、`PermissionLevel`、`PermissionLevelItem`                                                                              |
 
 插件回调拿到的是绑定了当前插件的 `QQPluginServerInterface`，而命令来源的 `get_server()` 返回的是 `QQServerInterface`。插件登记、数据目录和打包资源访问，都由绑定插件的接口提供。
+
+两种服务接口都提供下面这些消息和查询方法：
+
+| 方法                                                                                | 用途                                                                                                          |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `send`、`reply`                                                                     | [主动发送](sending.md#主动发送)和[回复消息](reply.md)，可用 `suggestions` 添加[自动建议](reply.md#自动建议)。 |
+| `reply_private`                                                                     | [私聊回复](reply.md#私聊回复)群消息的发送者，同样支持 `suggestions`。                                         |
+| `get_user_info`、`get_group_info`、`get_group_bot_state`、`get_group_announcements` | [查询用户和群信息](queries.md)，总是返回 Future。                                                             |
 
 识别用户身份用 `User.id`；会话地址和 AT 则用各自的 OpenID 字段。收到的消息和发送回执各有对应的类型，见[读取消息内容](message-format.md)和[主动发送](sending.md)。
 

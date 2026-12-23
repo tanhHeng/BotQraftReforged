@@ -148,4 +148,4 @@ async def ensure_removed(server: QQPluginServerInterface, event: QQMessageReceiv
 
 要被动回复 `GROUP_ADD_ROBOT` 和 `GROUP_BOT_RECV_SCOPE_CHANGE` 事件，见[关系事件回复](reply.md#回复关系事件)；要确认按钮点击，见[响应按钮点击](interactions.md#响应按钮点击)。
 
-接下来，读一读[发送图片、视频和文件](media.md)，让消息里不只有文字。
+接下来，读一读[查询用户和群信息](queries.md)，发送之前先看看对方愿不愿意收。

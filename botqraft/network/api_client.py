@@ -1,6 +1,6 @@
 """Internal typed QQ OpenAPI client. No generic public request escape hatch."""
 from __future__ import annotations
-from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence, TypeVar
 from typing_extensions import Self
 
 if TYPE_CHECKING:
@@ -17,9 +17,13 @@ from urllib.parse import quote
 
 import aiohttp
 from botqraft.logging.logger import log_raw_response
+from botqraft.message.query_data import GroupAnnouncementPage, GroupBotState, GroupInfo, UserInfo
+from botqraft.utils.serializer import QQSerializable
 
 from .access_token_provider import AccessTokenProvider
 from .exception import ErrorCategory, MessageAlreadyDeletedError, NetworkError, PlatformError, ResultUnknownError, sanitize
+
+_ModelT = TypeVar('_ModelT', bound=QQSerializable)
 
 
 # Categories derive from the documented public and per-interface numeric tables.
@@ -255,6 +259,56 @@ class ApiClient:
                 error.reason, by_bot=_DELETED_BY_BOT[error.err_code], category=error.category,
                 http_code=error.http_code, err_code=error.err_code, message=error.message,
                 trace_id=error.trace_id, retry_after=error.retry_after) from None
+
+    async def _query(self: Self, path: str, model: type[_ModelT], *, operation: str,
+                     params: Mapping[str, str | int] | None = None) -> _ModelT:
+        parsed: _ModelT
+
+        def parse(data: dict[str, Any]) -> str | None:
+            nonlocal parsed
+            try:
+                parsed = model.deserialize(data)
+            except TypeError as error:
+                # The serializer names the mismatched types only, never the received values.
+                return f'{operation} returned invalid field types: {error}'
+
+        await self._request('GET', path, params=params, operation=operation, validate=parse)
+        return parsed
+
+    async def get_user_info(self: Self, route: Route) -> UserInfo:
+        """Query the profile and active-message switch of a user.
+
+        :param route: Validated C2C route.
+        :return: Parsed user information.
+        """
+        return await self._query(f'{route.path}/info', UserInfo, operation='get user info')
+
+    async def get_group_info(self: Self, route: Route) -> GroupInfo:
+        """Query the basic information of a group.
+
+        :param route: Validated group route.
+        :return: Parsed group information.
+        """
+        return await self._query(f'{route.path}/info', GroupInfo, operation='get group info')
+
+    async def get_group_bot_state(self: Self, route: Route) -> GroupBotState:
+        """Query this bot's role, permissions and message settings in a group.
+
+        :param route: Validated group route.
+        :return: Parsed bot state.
+        """
+        return await self._query(f'{route.path}/bot_state', GroupBotState, operation='get group bot state')
+
+    async def get_group_announcements(self: Self, route: Route, limit: int, cursor: str) -> GroupAnnouncementPage:
+        """Query one page of group announcements.
+
+        :param route: Validated group route.
+        :param limit: Page size, 1 to 50.
+        :param cursor: The next_cursor of the previous page, empty for the first page.
+        :return: Parsed announcement page.
+        """
+        return await self._query(f'{route.path}/announces', GroupAnnouncementPage, operation='get group announcements',
+                                 params={'limit': limit, 'cursor': cursor})
 
     async def upload_media_url(self: Self, route: Route, file_type: int, url: str, file_name: str | None) -> dict[str, Any]:
         """Ask QQ to download a public URL into the conversation's media store without sending a message.

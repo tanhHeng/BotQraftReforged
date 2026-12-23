@@ -59,6 +59,7 @@ export default defineConfig({
               { text: "监听消息与事件", link: "/plugin-dev/events" },
               { text: "读取消息内容", link: "/plugin-dev/message-format" },
               { text: "主动发送、引用与撤回", link: "/plugin-dev/sending" },
+              { text: "查询用户和群信息", link: "/plugin-dev/queries" },
             ],
           },
           {

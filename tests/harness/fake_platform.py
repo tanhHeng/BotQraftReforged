@@ -220,6 +220,10 @@ class FakeQQPlatform:
         self._add('GET', '/gateway', self._discovery)
         self._add('POST', conversation + '/messages', self._message)
         self._add('DELETE', conversation + r'/messages/[^/]+', self._empty)
+        self._add('GET', r'/v2/users/(?P<conversation>[^/]+)/info', self._user_info)
+        self._add('GET', r'/v2/groups/(?P<conversation>[^/]+)/info', self._group_info)
+        self._add('GET', r'/v2/groups/(?P<conversation>[^/]+)/bot_state', self._group_bot_state)
+        self._add('GET', r'/v2/groups/(?P<conversation>[^/]+)/announces', self._group_announcements)
         self._add('POST', conversation + '/files', self._file)
         self._add('POST', conversation + '/upload_prepare', self._upload_prepare)
         self._add('POST', conversation + '/upload_part_finish', self._empty)
@@ -295,6 +299,36 @@ class FakeQQPlatform:
         record = {'image_id': image_id, 'url': 'qqbot-media://image/v1/' + token, 'ttl': 7776000}
         self.media_images[image_id] = record
         return record
+
+    # Query bodies follow the response examples of the official API reference.
+
+    async def _user_info(self, call: Call) -> dict[str, Any]:
+        # _harvest treats every URL query value as a credential, so the short size parameter of real avatars is left out.
+        return {'username': 'Alice', 'allow_proactive_msg': True,
+                'avatar': 'https://thirdqq.qlogo.cn/bqqthird?key=fake-avatar-key-private&kti=fake-avatar-kti-private'}
+
+    async def _group_info(self, call: Call) -> dict[str, Any]:
+        return {'group_openid': call.match['conversation'], 'group_name': 'Reading club',
+                'group_finger_memo': 'One good book a week', 'group_class_text': 'Culture',
+                'group_tags': ['reading', 'literature'], 'group_member_num': 256,
+                'owner_openid': 'owner-route', 'owner_union_openid': 'owner-union'}
+
+    async def _group_bot_state(self, call: Call) -> dict[str, Any]:
+        return {'member_openid': 'bot-member-route', 'joined_at': '2025-06-15T14:30:00+08:00',
+                'allow_proactive_msg': False, 'recv_msg_setting': 'only_mention', 'member_role': 'admin',
+                'admin_permissions': [{'permission': 'remove_member', 'group_authorized': True},
+                                      {'permission': 'recall_others_message', 'group_authorized': True},
+                                      {'permission': 'at_all_members', 'group_authorized': False}]}
+
+    async def _group_announcements(self, call: Call) -> dict[str, Any]:
+        return {'announces': [
+            {'content': 'Rules for new members', 'publish_time': '2026-12-03T16:20:34+08:00', 'pinned': False,
+             'publisher_openid': 'owner-route', 'publisher_name': 'Alice', 'read_count': 0, 'images': [],
+             'type': 'instruction'},
+            {'content': 'Meeting tonight', 'publish_time': '2026-12-03T16:31:08+08:00', 'pinned': True,
+             'publisher_openid': 'owner-route', 'publisher_name': 'Alice', 'read_count': 2,
+             'images': ['https://gdynamic.qpic.cn/gdynamic/fake-image/628'], 'type': 'announcement'},
+        ], 'next_cursor': ''}
 
     async def _image_delete(self, call: Call) -> web.StreamResponse:
         record = self.media_images.pop(call.match['image_id'], None)
