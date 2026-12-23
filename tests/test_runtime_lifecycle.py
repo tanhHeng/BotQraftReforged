@@ -1,11 +1,16 @@
 """Runtime startup rollback, terminal outcomes and CLI status."""
 import asyncio
+import os
+import subprocess
+import sys
 import threading
 from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+
+import botqraft
 
 from botqraft.bootstrap import initialize_environment
 from botqraft.entrypoint import entrypoint
@@ -134,3 +139,34 @@ def test_entrypoint_status(error, code, capsys):
         entrypoint()
     assert exit.value.code == code
     assert capsys.readouterr().err == ('BotQraft: loop failed\n' if code == 1 else '')
+
+
+def _run_python(*args, cwd, encoding):
+    env = {**os.environ, 'PYTHONIOENCODING': encoding, 'PYTHONPATH': str(Path(botqraft.__file__).parents[1])}
+    return subprocess.run([sys.executable, *args], cwd=cwd, env=env, capture_output=True, timeout=60)
+
+
+def test_cli_prints_paths_the_console_encoding_lacks(tmp_path):
+    directory = tmp_path / '机器人'
+    directory.mkdir()
+    result = _run_python('-m', 'botqraft', 'init', cwd=directory, encoding='cp1252')
+    assert (result.returncode, result.stderr) == (0, b'')
+    assert '机器人'.encode('ascii', 'backslashreplace') in result.stdout
+
+
+@pytest.mark.parametrize(('encoding', 'expected'), [
+    ('gbk', '插件 \\U0001f600'.encode('gbk')),
+    ('gbk:replace', '插件 ?'.encode('gbk')),
+    ('utf-8', '插件 \U0001f600'.encode('utf-8')),
+])
+def test_console_log_escapes_unencodable_text(tmp_path, encoding, expected):
+    code = '''
+from unittest.mock import patch
+from botqraft.entrypoint import entrypoint
+from botqraft.logging.logger import create_logger
+with patch('botqraft.cli.cli_entry.cli_dispatch', lambda: create_logger().info('\\u63d2\\u4ef6 \\U0001f600')):
+    entrypoint()
+'''
+    result = _run_python('-c', code, cwd=tmp_path, encoding=encoding)
+    assert (result.returncode, result.stderr) == (0, b'')
+    assert expected in result.stdout
