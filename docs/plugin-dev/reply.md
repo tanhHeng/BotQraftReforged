@@ -47,7 +47,7 @@ def on_message(server: QQPluginServerInterface, event: QQMessageReceived):
 
 ## 在有效期内回复
 
-框架按平台规定的时效保留被动上下文：群聊消息（包括入群、群消息开关这类关系事件）和 C2C 私聊消息都是 60 分钟，从本机收到消息时算起。如果消息里的平台时间早于本机收到时间（比如推送有延迟），窗口会相应缩短，相当于从平台时间起算。消息缺少可用的平台时间时，不能被动回复；平台时间比本机时间超前 15 秒以上时，提交会抛出 `ValueError`，超前 5 秒以上时框架会在日志里提醒你检查系统时钟。
+框架按平台规定的时效保留被动上下文：群聊消息（包括入群、机器人接收消息范围变更这类关系事件）和 C2C 私聊消息都是 60 分钟，从本机收到消息时算起。如果消息里的平台时间早于本机收到时间（比如推送有延迟），窗口会相应缩短，相当于从平台时间起算。消息缺少可用的平台时间时，不能被动回复；平台时间比本机时间超前 15 秒以上时，提交会抛出 `ValueError`，超前 5 秒以上时框架会在日志里提醒你检查系统时钟。
 
 平台还限制了每条消息的回复次数：群聊最多 5 次，C2C 最多 4 次。如果机器人开发者（机器人账号的管理员）是这个群的群主或管理员，群聊上限是 50 次。框架不替你计数，超出时由平台拒绝，错误通过 Future 报告。收到消息后请及时回复，并把原始来源留给相关操作用。
 
@@ -57,7 +57,7 @@ def on_message(server: QQPluginServerInterface, event: QQMessageReceived):
 
 ## 回复关系事件
 
-回复群关系事件，用 `server.reply_event(event, message)`。它只接受真实的 `GROUP_ADD_ROBOT` 或 `GROUP_MSG_RECEIVE` 事件，会用原始事件 ID 和群会话，做一次关联到该事件的被动发送：
+回复群关系事件，用 `server.reply_event(event, message)`。它只接受真实的 `GROUP_ADD_ROBOT`（机器人入群）或 `GROUP_BOT_RECV_SCOPE_CHANGE`（机器人接收消息范围变更）事件，会用原始事件 ID 和群会话，做一次关联到该事件的被动发送：
 
 ```python
 from botqraft.api.decorator import qq_event_listener

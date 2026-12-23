@@ -19,8 +19,8 @@ async def test_manual_dispatch_reserves_platform_ids_in_any_case(bot_factory, su
     server = plugin.server_interface
     for name in (
         'GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE', 'C2C_MESSAGE_CREATE', 'INTERACTION_CREATE',
-        'GROUP_ADD_ROBOT', 'GROUP_DEL_ROBOT', 'FRIEND_ADD', 'FRIEND_DEL', 'GROUP_MSG_REJECT',
-        'GROUP_MSG_RECEIVE', 'C2C_MSG_REJECT', 'C2C_MSG_RECEIVE', 'READY', 'RESUMED',
+        'GROUP_ADD_ROBOT', 'GROUP_DEL_ROBOT', 'FRIEND_ADD', 'FRIEND_DEL', 'GROUP_BOT_RECV_SCOPE_CHANGE',
+        'C2C_MSG_REJECT', 'C2C_MSG_RECEIVE', 'READY', 'RESUMED',
         'mcdr.plugin_loaded', 'botqraft.custom',
     ):
         for event_id in (name.upper(), name.lower(), name.title()):

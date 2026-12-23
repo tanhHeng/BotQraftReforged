@@ -125,6 +125,6 @@ def remove_received_message(server: QQPluginServerInterface, event: QQMessageRec
 
 想知道失败的细节，就用 `return_future=True` 留下 Future，再读取 `NetworkError` 的结构化字段。遇到 `ResultUnknownError` 时，先核实平台上的结果，再决定下一步。完整的处理方式见[回复消息](reply.md#处理提交与网络错误)。
 
-要被动回复 `GROUP_ADD_ROBOT` 和 `GROUP_MSG_RECEIVE` 事件，见[关系事件回复](reply.md#回复关系事件)；要确认按钮点击，见[响应按钮点击](interactions.md#响应按钮点击)。
+要被动回复 `GROUP_ADD_ROBOT` 和 `GROUP_BOT_RECV_SCOPE_CHANGE` 事件，见[关系事件回复](reply.md#回复关系事件)；要确认按钮点击，见[响应按钮点击](interactions.md#响应按钮点击)。
 
 接下来，读一读[发送图片、视频和文件](media.md)，让消息里不只有文字。

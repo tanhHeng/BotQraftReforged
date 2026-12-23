@@ -245,7 +245,7 @@ class ServerInterfaceMixin:
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
         """Reply passively to a supported QQ relationship event.
         
-        :param event: Original GROUP_ADD_ROBOT or GROUP_MSG_RECEIVE event whose event_id supplies the passive association.
+        :param event: Original GROUP_ADD_ROBOT or GROUP_BOT_RECV_SCOPE_CHANGE event whose event_id supplies the passive association.
         :param message: Plain or QQ rich text, including delayed translations evaluated before submission, or media uploaded before the reply is sent.
         :param refer_msg: Optional received message or receipt from the same conversation, using its reference index. This is a quoted reference, not a passive msg_id or event_id.
         :param return_future: Whether to return the submitted concurrent future; False hides the future without waiting.

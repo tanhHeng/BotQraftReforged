@@ -28,6 +28,10 @@ from botqraft.network.exception import NetworkError, NotReadyError, PlatformErro
 from botqraft.utils.exception import PassiveReplyExpiredError
 
 
+# Group events that accept a passive reply through their envelope ID and carry an integer Unix timestamp.
+_RELATIONSHIP_EVENTS = ('GROUP_ADD_ROBOT', 'GROUP_BOT_RECV_SCOPE_CHANGE')
+
+
 @dataclass
 class _Passive:
     first_seen: float
@@ -113,7 +117,7 @@ class MessageSender:
         data = payload.get('d')
         if not isinstance(data, dict):
             raise ValueError('event has no object data')
-        if payload.get('t') in ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', 'GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
+        if payload.get('t') in ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', *_RELATIONSHIP_EVENTS):
             return Route.of('group', data.get('group_openid'), 'group_openid')
         if payload.get('t') == 'C2C_MESSAGE_CREATE':
             author = data.get('author')
@@ -140,7 +144,7 @@ class MessageSender:
     @staticmethod
     def _platform_time(event: QQEvent) -> float:
         timestamp = event.raw_payload.get('d', {}).get('timestamp')
-        relationship = event.raw_payload.get('t') in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE')
+        relationship = event.raw_payload.get('t') in _RELATIONSHIP_EVENTS
         try:
             if relationship:
                 if isinstance(timestamp, bool) or not isinstance(timestamp, int):
@@ -169,16 +173,16 @@ class MessageSender:
         if self._closed:
             return
         kind = event.raw_payload.get('t')
-        if kind not in ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', 'C2C_MESSAGE_CREATE',
-                        'GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
+        relationship = kind in _RELATIONSHIP_EVENTS
+        if not relationship and kind not in ('GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE', 'C2C_MESSAGE_CREATE'):
             return
         try:
             route = self._incoming_route(event)
-            association = event.raw_payload.get('id') if kind in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE') else event.raw_payload['d'].get('id')
+            association = event.raw_payload.get('id') if relationship else event.raw_payload['d'].get('id')
             association = self._string(association, 'passive association id')
         except (ValueError, KeyError):
             return  # Parsing/command-source validation reports malformed incoming facts.
-        field = 'event_id' if kind in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE') else 'msg_id'
+        field = 'event_id' if relationship else 'msg_id'
         key = (*route, field, association)
         now = time.monotonic()
         try:
@@ -426,13 +430,13 @@ class MessageSender:
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None) -> Future[QQMessageReceipt]:
         """Submit a passive group reply associated with an original supported relationship event.
         
-        :param event: Original GROUP_ADD_ROBOT or GROUP_MSG_RECEIVE event with a valid event ID.
+        :param event: Original GROUP_ADD_ROBOT or GROUP_BOT_RECV_SCOPE_CHANGE event with a valid event ID.
         :param message: Literal or typed QQ text, or media uploaded before the passive reply is sent.
         :param refer_msg: Optional received message or receipt reference from the same conversation.
         :return: A future yielding the successful receipt or the operation exception.
         """
-        if not isinstance(event, QQEvent) or event.raw_payload.get('t') not in ('GROUP_ADD_ROBOT', 'GROUP_MSG_RECEIVE'):
-            raise TypeError('reply_event requires GROUP_ADD_ROBOT or GROUP_MSG_RECEIVE QQEvent')
+        if not isinstance(event, QQEvent) or event.raw_payload.get('t') not in _RELATIONSHIP_EVENTS:
+            raise TypeError(f'reply_event requires {" or ".join(_RELATIONSHIP_EVENTS)} QQEvent')
         route = self._incoming_route(event)
         event_id = self._string(event.raw_payload.get('id'), 'event_id')
         return self._send(route, message, refer_msg=refer_msg, event_id=event_id, passive_context=event)
