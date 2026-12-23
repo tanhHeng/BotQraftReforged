@@ -25,6 +25,7 @@ export default defineConfig({
         text: "快速上手",
         link: "/quick-start/",
         items: [
+          { text: "概览", link: "/quick-start/" },
           { text: "什么是 BotQraft", link: "/quick-start/intro" },
           { text: "安装 BotQraft", link: "/quick-start/install" },
           { text: "配置并启动", link: "/quick-start/start" },
@@ -37,6 +38,7 @@ export default defineConfig({
         text: "插件开发",
         link: "/plugin-dev/",
         items: [
+          { text: "选择开发路线", link: "/plugin-dev/" },
           {
             text: "让我们开始吧！",
             items: [
@@ -95,6 +97,7 @@ export default defineConfig({
         text: "API 参考",
         link: "/api-reference/",
         items: [
+          { text: "接口索引", link: "/api-reference/" },
           { text: "服务接口", link: "/api-reference/server-interface" },
           { text: "命令", link: "/api-reference/command" },
           { text: "事件", link: "/api-reference/event" },
@@ -111,6 +114,7 @@ export default defineConfig({
         text: "BotQraft 开发",
         link: "/botqraft-dev/",
         items: [
+          { text: "可以参与的方向", link: "/botqraft-dev/" },
           { text: "框架结构", link: "/botqraft-dev/architecture" },
           { text: "本地开发与验证", link: "/botqraft-dev/setup" },
           { text: "代码与文档约定", link: "/botqraft-dev/conventions" },
