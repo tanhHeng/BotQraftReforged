@@ -99,7 +99,8 @@ class OfficialDocsTests(unittest.TestCase):
                 export_docs(output_dir=output)
             self.assertFalse((outside / 'new.md').exists())
             if link.is_symlink():
-                self.assertEqual(_prune_withdrawn(output, self.scope, set()), ([], set()))
+                # The aborted export wrote only index.md; pruning must stop at the link.
+                self.assertEqual(_prune_withdrawn(output, self.scope, set()), (['index.md'], set()))
             else:
                 with self.assertRaises(ValueError):
                     _prune_withdrawn(output, self.scope, set())
