@@ -1,4 +1,6 @@
-"""Manual dispatch is for custom plugin events, not QQ or lifecycle events."""
+"""Manual dispatch is for custom plugin events, not QQ or lifecycle events; registered QQ events are recognized."""
+import asyncio
+
 import pytest
 
 from botqraft.api.event import LiteralEvent
@@ -12,12 +14,21 @@ def on_load(server, prev_module):
     server.register_event_listener('example.changed', lambda server, value: received.append(value))
 '''
 
+QQ_OBSERVER = '''
+import queue
+PLUGIN_METADATA = {'id': 'qq_observer', 'version': '1.0.0'}
+received = queue.Queue()
+def on_qq_event(server, event):
+    received.put(event.event_type)
+'''
+
 
 async def test_manual_dispatch_reserves_platform_ids_in_any_case(bot_factory, subtests) -> None:
     bot = await bot_factory(plugins={'custom_observer': OBSERVER})
     plugin = bot.runtime.plugin_manager.get_plugin_from_id('custom_observer')
     server = plugin.server_interface
     for name in (
+        'GROUP_BOT_PROACTIVE_MSG_CHANGE', 'GROUP_BOT_PERMISSION_CHANGE', 'GROUP_MEMBER_ROLE_CHANGE', 'SUBSCRIBE_MESSAGE_STATUS',
         'GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE', 'C2C_MESSAGE_CREATE', 'INTERACTION_CREATE',
         'GROUP_ADD_ROBOT', 'GROUP_DEL_ROBOT', 'FRIEND_ADD', 'FRIEND_DEL', 'GROUP_BOT_RECV_SCOPE_CHANGE',
         'C2C_MSG_REJECT', 'C2C_MSG_RECEIVE', 'READY', 'RESUMED',
@@ -34,6 +45,19 @@ async def test_manual_dispatch_reserves_platform_ids_in_any_case(bot_factory, su
         for event in (event_id, LiteralEvent(event_id)):
             server.dispatch_event(event, (event_id,), on_executor_thread=False)
     assert plugin.entry_module_instance.received == ['example.changed', 'example.changed', 'Example.Changed', 'Example.Changed']
+
+
+async def test_only_unregistered_qq_events_log_an_unknown_type_warning(bot_factory, platform) -> None:
+    bot = await bot_factory(plugins={'qq_observer': QQ_OBSERVER})
+    received = bot.runtime.plugin_manager.get_plugin_from_id('qq_observer').entry_module_instance.received
+    for event_type in ('GROUP_BOT_PROACTIVE_MSG_CHANGE', 'GROUP_BOT_PERMISSION_CHANGE', 'GROUP_MEMBER_ROLE_CHANGE',
+                       'SUBSCRIBE_MESSAGE_STATUS', 'EXAMPLE_UNKNOWN_EVENT'):
+        await platform.push(event_type, {})
+    # Events are parsed in order, so the last one arriving means every warning has been logged.
+    while await asyncio.to_thread(received.get, timeout=5) != 'EXAMPLE_UNKNOWN_EVENT':
+        pass
+    warnings = [line for line in bot.log_lines if 'Unknown QQ event type' in line]
+    assert len(warnings) == 1 and 'EXAMPLE_UNKNOWN_EVENT' in warnings[0]
 
 
 async def test_listener_decorator_validates_during_import(bot_factory) -> None:

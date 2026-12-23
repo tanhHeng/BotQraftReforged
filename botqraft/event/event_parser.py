@@ -25,6 +25,10 @@ QQ_EVENT_KINDS = MappingProxyType({
     'GROUP_BOT_RECV_SCOPE_CHANGE': 'generic',
     'C2C_MSG_REJECT': 'generic',
     'C2C_MSG_RECEIVE': 'generic',
+    'GROUP_BOT_PROACTIVE_MSG_CHANGE': 'generic',
+    'GROUP_BOT_PERMISSION_CHANGE': 'generic',
+    'GROUP_MEMBER_ROLE_CHANGE': 'generic',
+    'SUBSCRIBE_MESSAGE_STATUS': 'generic',
     'READY': 'generic',
     'RESUMED': 'generic',
 })
