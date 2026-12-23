@@ -5,6 +5,8 @@ network_factory teardown for every test.
 """
 import asyncio
 import logging
+import threading
+import time
 
 import pytest
 
@@ -109,6 +111,28 @@ async def test_invalid_session_never_logs_ready_and_reports_failure_once(network
     assert stack.dispatched == []
     assert GatewayState.READY not in log.info_states()
     assert len(log.failures()) == 1
+
+
+async def test_close_interrupts_the_wait_before_the_next_gateway_discovery(network_factory, platform, monkeypatch):
+    stack = await network_factory()
+    gateway = stack.runtime.gateway
+    waiting = threading.Event()
+    wait_until = gateway._wait_until
+
+    async def signal_wait(deadline):
+        waiting.set()
+        await wait_until(deadline)
+
+    monkeypatch.setattr(gateway, '_wait_until', signal_wait)
+    gateway._last_discovery = time.monotonic()
+    start = stack.submit(gateway.start(), 'gateway test start')
+    assert await asyncio.to_thread(waiting.wait, 5)
+    await asyncio.wait_for(stack.call(gateway.close()), timeout=2)
+    assert gateway.state == GatewayState.STOPPED
+    assert platform.calls_to('GET', '/gateway') == []
+    assert not any('stop timed out' in line for line in stack.log_lines)
+    await asyncio.wait([asyncio.wrap_future(start)], timeout=2)
+    assert start.cancelled()
 
 
 @pytest.mark.parametrize('close_code', [4003, 4004])

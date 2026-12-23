@@ -125,6 +125,11 @@ class GatewayClient:
         if not self._first_ready.done():
             self._first_ready.set_exception(error)
 
+    async def _wait_until(self: Self, deadline: float) -> None:
+        # Short sleeps let close() end the wait early.
+        while not self._closing and time.monotonic() < deadline:
+            await asyncio.sleep(min(0.25, max(0, deadline - time.monotonic())))
+
     async def _run(self: Self) -> None:
         try:
             while not self._closing:
@@ -132,9 +137,7 @@ class GatewayClient:
                 failure = None
                 try:
                     if self._gateway_url is None:
-                        delay = self._last_discovery + 30 - time.monotonic()
-                        if delay > 0:
-                            await asyncio.sleep(delay)
+                        await self._wait_until(self._last_discovery + 30)
                         if self._closing:
                             return
                         self._last_discovery = time.monotonic()
@@ -177,9 +180,7 @@ class GatewayClient:
                     self.runtime.logger.warning('QQ gateway offline, reconnecting in %.1fs (attempt %d): %s', delay, self._attempts, failure)
                 else:
                     self.runtime.logger.info('QQ gateway offline, reconnecting in %.1fs (attempt %d)', delay, self._attempts)
-                deadline = time.monotonic() + delay
-                while not self._closing and time.monotonic() < deadline:
-                    await asyncio.sleep(min(0.25, max(0, deadline - time.monotonic())))
+                await self._wait_until(time.monotonic() + delay)
         except asyncio.CancelledError:
             if not self._closing:
                 self._fatal(GatewayError('gateway task cancelled'))
