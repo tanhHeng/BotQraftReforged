@@ -101,7 +101,7 @@ from botqraft.api.command import SimpleCommandBuilder, QQCommandSource
 
 有个地方很容易搞混：`source.get_server()` 返回的是实例级的 `QQServerInterface`，跟上面那个 `server` 不是一回事。注册功能、访问插件数据目录或打包资源，还是要用生命周期回调传给你的那个 `server`。
 
-完整的 API 列表查[API 索引](api.md)，消息来源和回复的细节在[回复消息](reply.md)里。
+完整的接口列表查[API 参考](../api-reference/index.md)，消息来源和回复的细节在[回复消息](reply.md)里。
 
 ## 接下来
 

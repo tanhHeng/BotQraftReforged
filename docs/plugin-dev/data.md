@@ -81,6 +81,6 @@ def load_quotes(server):
     return QuoteStore.deserialize(json.loads(path.read_text(encoding='utf-8')))
 ```
 
-公开模块列表见[API 索引](api.md)。
+更多公开接口见[API 参考](../api-reference/index.md)。
 
 接下来，阅读[后台任务与卸载](tasks.md)，安排插件的后台工作并做好收尾。

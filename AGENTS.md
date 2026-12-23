@@ -7,7 +7,7 @@ BotQraft is a standalone Python framework for official QQ bots in groups and C2C
 ## Find the contract
 
 - Start with the affected caller, implementation and tests. [Architecture](docs/botqraft-dev/architecture.md) maps the packages and startup sequence. [Conventions](docs/botqraft-dev/conventions.md) covers Python and documentation style.
-- `botqraft/api/` defines the public plugin surface through its exports. Check `docs/plugin-dev/` for plugin contracts and `docs/quick-start/` for operator behavior. Flag discrepancies before changing a public contract. Update affected callers, examples and docs together. For an approved rename, migrate all uses without leaving aliases.
+- `botqraft/api/` defines the public plugin surface through its exports. Check `docs/plugin-dev/` for plugin contracts, `docs/api-reference/` for signatures and fields (checked by `tests/test_api_reference.py`) and `docs/quick-start/` for operator behavior. Flag discrepancies before changing a public contract. Update affected callers, examples and docs together. For an approved rename, migrate all uses without leaving aliases.
 - For QQ behavior, consult the [official documentation](https://bot.q.qq.com/wiki/). Cite the original page URL. Record observed differences and their evidence in the relevant tracked docs. Local `qq_docs/` exports and `reference/` notes are optional, not build inputs.
 - `tests/` contains pytest regressions and a local QQ harness. `test/` is an ignored live instance, not the test suite. Keep credentials, logs, instance data and exported QQ documents out of commits.
 - `example_plugins/` demonstrates public imports. When changing GPL-3.0-only `qq_jrrp`, append dated modification notes to the affected module docstrings and `NOTICE`. Preserve previous notices.

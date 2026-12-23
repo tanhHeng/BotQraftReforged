@@ -130,4 +130,4 @@ botqraft pack -i example -o packed_plugins --ignore-file .gitignore --shebang "/
 
 BotQraft 插件和 Minecraft 插件共用一部分打包格式，但各自面对的输入和宿主 API 不同。迁移之前，先读一读[MCDR 开发者路线](index.md#mcdr-开发者路线)。
 
-接下来，翻翻[API 索引](api.md)，看看还有哪些公开接口可以用。
+接下来，翻翻[API 参考](../api-reference/index.md)，看看还有哪些公开接口可以用。

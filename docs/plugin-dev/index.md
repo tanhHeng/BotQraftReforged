@@ -70,7 +70,7 @@ BotQraft 独立运行在 QQ 机器人上，并沿用了 MCDReforged（MCDR）久
 
 找不到想要的接口？想看看完整插件的实现？想寻求 AI 的帮助？来这里：
 
-20. [API 索引](./api.md) — 按模块查找公开接口。
+20. [API 参考](../api-reference/index.md) — 查方法、参数、字段和异常。
 21. [今日人品示例](./jrrp-plugin.md) — 读一个完整插件的实现，照着自己的需求改。
 22. [用 AI Agent 开发插件](./agents.md) — 给 Codex、Claude Code 这类 Agent 准备一份 `AGENTS.md`，让它按 BotQraft 的规矩写插件。
 

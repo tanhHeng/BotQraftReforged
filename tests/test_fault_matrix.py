@@ -1,6 +1,6 @@
 """Every public send path against every kind of platform failure.
 
-Expected outcomes follow docs/plugin-dev/api.md: a definite rejection is a PlatformError; when the
+Expected outcomes follow docs/api-reference/exception.md: a definite rejection is a PlatformError; when the
 platform may already have applied the send, the Future fails with ResultUnknownError. Harness
 teardown adds the rest: no media-store residue (docs/plugin-dev/markdown.md), no credential in any
 log call, and no request that breaks the official rules.

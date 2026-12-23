@@ -1,7 +1,7 @@
 """Injected platform failures, for ``FakeQQPlatform.fail(method, pattern, fault)``.
 
 Each fault answers one request in place of the route. The outcomes the framework must report are
-documented in docs/plugin-dev/api.md: PlatformError for definite rejections, ResultUnknownError
+documented in docs/api-reference/exception.md: PlatformError for definite rejections, ResultUnknownError
 whenever the platform may already have applied the operation.
 """
 import asyncio
