@@ -549,7 +549,7 @@ class ServerInterfaceMixin:
         """Reload BotQraft configuration from disk and notify its services.
         
         :param log: Whether configuration-change notification logs its updated state.
-        :return: Whether the configuration storage reported a missing file.
+        :return: Whether the configuration file lacked options, which now use their defaults.
         """
         return self._runtime.load_config(log=log)
 

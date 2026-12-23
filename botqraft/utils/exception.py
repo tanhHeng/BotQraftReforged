@@ -7,4 +7,4 @@ class RuntimeNotReadyError(RuntimeError):
 
 
 class PassiveReplyExpiredError(ValueError):
-    """The passive reply reference exceeds the framework's ten-minute retention period."""
+    """The passive reply window has expired, or the original message has no usable platform time."""
