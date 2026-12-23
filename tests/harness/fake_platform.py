@@ -93,7 +93,7 @@ class FakeQQPlatform:
     UPLOAD_SIGNATURE = 'fake-presigned-signature-private'
     BLOCK_SIZE = 1024 * 1024
     # The platform dictates chunk retries through upload_config (rich-media docs); the real default is 300 s.
-    UPLOAD_RETRY_TIMEOUT = 2
+    UPLOAD_RETRY_TIMEOUT = 4
 
     def __init__(self) -> None:
         self.calls: list[Call] = []

@@ -7,10 +7,12 @@ log call, and no request that breaks the official rules.
 """
 import asyncio
 import queue
+from types import SimpleNamespace
 
 import pytest
 
 from botqraft.api.exception import NetworkError, PlatformError, ResultUnknownError
+from botqraft.message import message_sender
 
 from harness import faults
 
@@ -156,3 +158,27 @@ async def test_one_transient_chunk_fault_is_retried_within_upload_config(prober,
                 platform.clear_faults()
                 assert not isinstance(result, NetworkError), result
                 assert len(platform.sent) == sent_before + 1
+
+
+async def test_chunk_retries_back_off_except_when_upload_config_paces_them(prober, platform, monkeypatch, subtests):
+    platform.UPLOAD_RETRY_TIMEOUT = 300
+    delays = []
+
+    async def pause(seconds):
+        delays.append(seconds)
+
+    monkeypatch.setattr(message_sender, 'asyncio', SimpleNamespace(**(vars(asyncio) | {'sleep': pause})))
+    monkeypatch.setattr(message_sender, 'random', SimpleNamespace(uniform=lambda low, high: (low + high) / 2))
+    for method, route in CHUNK_ROUTES:
+        with subtests.test(route=route, fault='server-error'):
+            delays.clear()
+            platform.fail(method, route, faults.reject(50000001, status=503), times=1000)
+            assert isinstance(await settle(prober, 'reply', 'image'), PlatformError)
+            platform.clear_faults()
+            assert delays == [1.5, 2.5, 4.5, 8.5, 16.5]
+    with subtests.test(fault='platform-paced'):
+        delays.clear()
+        platform.fail(*CHUNK_ROUTES[1], faults.reject(40093001), times=8)
+        result = await settle(prober, 'reply', 'image')
+        assert not isinstance(result, NetworkError), result
+        assert delays == [1] * 8

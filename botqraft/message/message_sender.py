@@ -13,6 +13,7 @@ from datetime import datetime
 from enum import Enum
 import heapq
 import math
+import random
 from threading import RLock, Timer
 import time
 
@@ -30,6 +31,7 @@ from botqraft.utils.exception import PassiveReplyExpiredError
 
 # Group events that accept a passive reply through their envelope ID and carry an integer Unix timestamp.
 _RELATIONSHIP_EVENTS = ('GROUP_ADD_ROBOT', 'GROUP_BOT_RECV_SCOPE_CHANGE')
+_UPLOAD_MAX_RETRIES = 5
 
 
 @dataclass
@@ -395,14 +397,22 @@ class MessageSender:
         if retry_timeout <= 0:
             return await step(self.runtime.get_config().http.timeout)
         deadline = time.monotonic() + retry_timeout
+        retries = 0
         while True:
             try:
                 return await step(deadline - time.monotonic())
             except NetworkError as error:
-                retry = isinstance(error, ResultUnknownError) or error.retryable or error.err_code == 40093001
-                # A 1 s floor prevents a tight request loop and leaves every retry a usable time budget.
-                delay = max(retry_delay, 1, error.retry_after or 0)
-                if not retry or time.monotonic() + delay >= deadline:
+                delay = interval = max(retry_delay, 1)
+                # upload_config paces 40093001 until retry_timeout. Other failures follow QQ's general policy:
+                # https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/api-call-guide.html
+                if error.err_code != 40093001:
+                    if not (isinstance(error, ResultUnknownError) or error.retryable) or retries == _UPLOAD_MAX_RETRIES:
+                        raise
+                    delay = interval * 2 ** retries + random.uniform(0, 1)
+                    retries += 1
+                delay = max(delay, error.retry_after or 0)
+                # Leave every retry at least 1 s; aiohttp treats a nonpositive timeout as no timeout.
+                if time.monotonic() + delay + 1 >= deadline:
                     raise
                 await asyncio.sleep(delay)
 
