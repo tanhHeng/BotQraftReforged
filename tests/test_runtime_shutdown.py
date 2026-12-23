@@ -23,19 +23,19 @@ async def test_failed_unload_continues_with_next_plugin(bot_factory):
     bot = await bot_factory(plugins={name: PLUGIN % name for name in ('first', 'second')})
     manager = bot.runtime.plugin_manager
     first, second = manager.get_regular_plugins()
-    unload = manager.unload_plugin
+    manipulate = manager.manipulate_plugins
 
     def fail():
         raise RuntimeError('unload operation failed')
 
-    def unload_plugin(plugin):
-        if plugin is first:
+    def manipulate_plugins(**kwargs):
+        if kwargs['unload'] == [first]:
             # Listener exceptions are contained by receive_event. Fail the actual operation instead.
-            return manager.manipulate_plugins(unload=[plugin], entered_callback=fail)
-        return unload(plugin)
+            kwargs['entered_callback'] = fail
+        return manipulate(**kwargs)
 
     try:
-        with patch.object(manager, 'unload_plugin', unload_plugin):
+        with patch.object(manager, 'manipulate_plugins', manipulate_plugins):
             await bot.stop()
     finally:
         # The failed operation never unloads `first`, so its solo module stays cached unless removed here.
@@ -47,6 +47,30 @@ async def test_failed_unload_continues_with_next_plugin(bot_factory):
         'WARNING plugin operation: unload operation failed'
     ]
     assert ServerInterfaceMixin._instance is None
+
+
+async def test_stop_unloads_dependents_once_without_loading_them_again(bot_factory):
+    source = '''
+PLUGIN_METADATA = {'id': '%s', 'version': '1.0.0', 'dependencies': {%s}}
+def record(action):
+    with open('events', 'a') as stream:
+        stream.write(action + ' ' + PLUGIN_METADATA['id'] + '\\n')
+record('load')
+def on_unload(server):
+    record('unload')
+'''
+    bot = await bot_factory(plugins={
+        'a_base': source % ('a_base', ''),
+        'b_child': source % ('b_child', "'a_base': '*'"),
+    })
+    events = Path('events')
+    assert sorted(events.read_text().splitlines()) == ['load a_base', 'load b_child']
+    events.unlink()
+
+    await bot.stop()
+
+    assert sorted(events.read_text().splitlines()) == ['unload a_base', 'unload b_child']
+    assert not [line for line in bot.log_lines if line.startswith('ERROR')]
 
 
 async def test_sender_close_failure_still_disconnects(bot_factory, platform):

@@ -399,7 +399,9 @@ class Runtime:
                 self.plugin_manager.dispatch_event(PluginEvents.BOTQRAFT_STOP, ())
         for plugin in list(self.plugin_manager.get_regular_plugins()):
             try:
-                completion = self.sync_task_executor.submit(partial(self.plugin_manager.unload_plugin, plugin), operation='plugin unload')
+                # Unloading a dependency also unloads its dependents; shutdown must not load those again.
+                unload = partial(self.plugin_manager.manipulate_plugins, unload=[plugin], try_load_indirect_unloaded=False)
+                completion = self.sync_task_executor.submit(unload, operation='plugin unload')
                 operation = completion.result(timeout=max(0, deadline - time.monotonic()))
                 operation.result(timeout=max(0, deadline - time.monotonic()))
             except TimeoutError as error:
