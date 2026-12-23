@@ -135,7 +135,8 @@ def test_server_interface_methods() -> None:
             continue
         implementation = vars(ServerInterfaceMixin).get(name)
         if implementation is None:
-            assert name in page or f'`{name}`' in unsupported or f'`server.{name}`' in unsupported, name
+            # Inherited host operations reach MCDR internals that BotQraft lacks, so they must be overridden.
+            assert name in page or name == 'MCDR', f'{name} is inherited: document it or mark it unsupported'
         elif implementation is ServerInterfaceMixin._unsupported or name == 'get_plugin_command_source':
             assert f'`{name}`' in unsupported, name
         else:

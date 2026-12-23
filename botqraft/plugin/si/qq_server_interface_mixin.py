@@ -747,6 +747,7 @@ class ServerInterfaceMixin:
         """
         raise UnsupportedOperationError('Minecraft/MCDR host operation has no QQ equivalent')
 
+    say = tell = broadcast = _unsupported
     start = stop = kill = restart = execute = execute_async = _unsupported
     get_pid = get_server_pid = get_server_information = get_server_version = _unsupported
     is_server_running = is_server_startup = is_server_rcon_ready = _unsupported
