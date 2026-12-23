@@ -50,12 +50,16 @@ class User(QQSerializable):
     """Serializable user facts and routing identifiers for a QQ conversation."""
     id: Optional[str] = None
     username: Optional[str] = None
+    # Avatar URL supplied by message events; absent on mentioned users.
+    avatar: Optional[str] = None
     bot: Optional[bool] = None
     union_openid: Optional[str] = None
     union_user_account: Optional[str] = None
     user_openid: Optional[str] = None
     member_openid: Optional[str] = None
     member_role: Optional[str] = None
+    # Nickname inside the group, absent in C2C conversations.
+    member_nickname: Optional[str] = None
     scene: Optional[str] = None
     group_openid: Optional[str] = None
     _enum_fields = {'member_role': MemberRole, 'scene': Scene}

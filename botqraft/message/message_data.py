@@ -92,6 +92,8 @@ class QQMessageReceivedData(QQSerializable):
     content: Optional[str] = None
     # Official group conversation OpenID, absent for private messages.
     group_openid: Optional[str] = None
+    # Cross-application group ID, only meaningful for bots bound to third-party applications.
+    union_group_openid: Optional[str] = None
     # Original platform timestamp string.
     timestamp: Optional[str] = None
     # Platform integer kind; recognized values are exposed as MessageType members.

@@ -22,13 +22,14 @@ def on_message(server: QQPluginServerInterface, event: QQMessageReceived):
 
 最常用的字段：
 
-| `message_data` 字段 | 内容                                       |
-| ------------------- | ------------------------------------------ |
-| `content`           | 可选正文字符串。                           |
-| `author`            | `User`，包含作者的用户身份和会话地址字段。 |
-| `group_openid`      | 群会话 OpenID。私聊通常没有。              |
-| `id`                | 官方消息 ID，用于被动关联和撤回。          |
-| `timestamp`         | 平台原始时间字符串。                       |
+| `message_data` 字段  | 内容                                                   |
+| -------------------- | ------------------------------------------------------ |
+| `content`            | 可选正文字符串。                                       |
+| `author`             | `User`，包含作者的用户身份和会话地址字段。             |
+| `group_openid`       | 群会话 OpenID。私聊通常没有。                          |
+| `union_group_openid` | 跨应用的群统一标识，仅在机器人绑定了第三方应用时有效。 |
+| `id`                 | 官方消息 ID，用于被动关联和撤回。                      |
+| `timestamp`          | 平台原始时间字符串。                                   |
 
 这些字段都是可选的，平台没给的字段值就是 `None`。所以读取正文、附件和其他内容之前，先确认这条消息里确实有这个字段。
 
@@ -41,12 +42,21 @@ def on_message(server: QQPluginServerInterface, event: QQMessageReceived):
 | 字段                   | 用途                                                                                               |
 | ---------------------- | -------------------------------------------------------------------------------------------------- |
 | `User.id`              | 真实用户身份，用于权限和偏好。                                                                     |
+| `username`             | 用户昵称。                                                                                         |
+| `member_nickname`      | 用户在群里的昵称，私聊没有。                                                                       |
+| `avatar`               | 消息作者的头像地址。地址可能变化，需要长期保存时请下载图片。                                       |
 | `user_openid`          | C2C 会话地址。                                                                                     |
 | `group_openid`         | 群会话地址。                                                                                       |
 | `member_openid`        | 群成员在该群里的 OpenID，`QTextAt` 用它 AT 这个成员。                                              |
 | `scene`                | 场景，取值为 `group` 或 `c2c`。入站消息会为作者和提及对象补上场景，群消息还会补上 `group_openid`。 |
 | `member_role`          | 平台群角色，用于对应的角色权限模式。                                                               |
 | `MentionedUser.is_you` | 该提及是否指向当前机器人。                                                                         |
+
+想称呼用户时，可以依次尝试群昵称和用户昵称：
+
+```python
+name = source.user.member_nickname or source.user.username or '朋友'
+```
 
 具体用法见[回复消息](reply.md)和[发送消息](sending.md)。
 

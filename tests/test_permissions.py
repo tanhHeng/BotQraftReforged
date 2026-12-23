@@ -70,6 +70,15 @@ def test_replace_all_grants_in_one_write(runtime: Runtime) -> None:
     assert restored.get_permission(user) == 3
 
 
+def test_changed_avatar_url_does_not_rewrite_known_users(runtime: Runtime) -> None:
+    def seen(username: str, avatar: str) -> User:
+        return User(id='member', scene='c2c', user_openid='private-route', username=username, avatar=avatar)
+
+    assert runtime.users.record(seen('old', 'https://qlogo.invalid/1'))
+    assert not runtime.users.record(seen('old', 'https://qlogo.invalid/2'))
+    assert runtime.users.record(seen('new', 'https://qlogo.invalid/2'))
+
+
 def console(runtime: Runtime, arguments: str) -> str:
     with patch.object(runtime.logger, 'info') as log:
         runtime.execute_console('/botqraft permission ' + arguments).result(timeout=5)

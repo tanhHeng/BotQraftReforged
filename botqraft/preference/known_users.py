@@ -73,6 +73,8 @@ class KnownUserStore:
             return False
         identity = user.require_identity()
         snapshot = copy.deepcopy(user)
+        # Avatar URLs carry signatures that can change between messages; storing them would rewrite the file each time.
+        snapshot.avatar = None
         key = 'c2c:' + identity
         with self._lock:
             old = self._users.get(key)

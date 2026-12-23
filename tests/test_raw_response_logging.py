@@ -20,14 +20,14 @@ def test_nested_credentials_and_gateway_address_are_redacted():
     body = {'access_token': 'new-token-before-cache', 'nested': [{'token': 'nested-token',
             'session_id': 'private-session', 'clientSecret': 'private-secret'}],
             'url': "wss://gateway.example/ws?x=a'b&ticket=private-ticket",
-            'd': {'content': ' /echo exact  spaces ', 'message_scene': {
-                'ext': ['auth_token=private-event-token', 'msg_idx=reference-index']}}}
+            'd': {'content': ' /echo exact  spaces ', 'author': {'avatar': 'https://avatar.example/?key=private-avatar'},
+                  'message_scene': {'ext': ['auth_token=private-event-token', 'msg_idx=reference-index']}}}
     rendered = filter_.sanitize_response(json.dumps(body))
     redacted = json.loads(rendered)
     assert redacted['d']['content'] == ' /echo exact  spaces '
     assert redacted['d']['message_scene']['ext'] == ['auth_token=<redacted>', 'msg_idx=reference-index']
     for private in ('new-token-before-cache', 'nested-token', 'private-session', 'private-secret',
-                    'private-ticket', 'private-event-token'):
+                    'private-ticket', 'private-event-token', 'private-avatar'):
         assert private not in rendered
     assert redacted['access_token'] == '<redacted>'
     assert body['access_token'] == 'new-token-before-cache'

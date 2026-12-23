@@ -108,7 +108,7 @@ class Logger(MCDReforgedLogger):
 
 _SECRET_FIELDS = {
     'access_token', 'auth_token', 'token', 'clientsecret', 'client_secret', 'secret',
-    'authorization', 'session_id', 'presigned_url', 'raw_url', 'preview_url',
+    'authorization', 'session_id', 'presigned_url', 'raw_url', 'preview_url', 'avatar',
 }
 _FIELD_VALUE = re.compile(
     r'''(\b(?:''' + '|'.join(sorted(_SECRET_FIELDS)) + r''')["']?\s*[:=]\s*)'''
