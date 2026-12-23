@@ -27,8 +27,7 @@ _AUTH = {11241, 11243}
 _PERMISSION = {11282, 11253, 11254, 11264, 11265, 304004, 304036, 304064,
                40034101, 40034105, 40034127, 40054002, 40054003, 40054004,
                40054013, 40062003, 630003}
-_TRANSIENT = {11281, 11252, 11263, 11242, 40030009, 630004, 630005, 50065001,
-              50055001, 50055002, 50055006, 40054006}
+_TRANSIENT = {11281, 11252, 11263, 11242, 40030009, 630004, 630005, 40054006}
 _RATE = {20028, 40034100}
 _INVALID = {11251, 11261, 11262, 11275, 12002, 22006, 304061, 304062, 304080,
             304103, 305007, 306009, 340069, 50059, 630001, 630007, 630008,
@@ -45,6 +44,11 @@ def _category(status: int, code: int | None, credential: bool) -> ErrorCategory:
             return ErrorCategory.RATE_LIMIT
         if code in (100007, 100016, 10004):
             return ErrorCategory.AUTHENTICATION
+    # Only err_code decides these: https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/api-call-guide.html
+    elif code is not None and 50000000 <= code <= 59999999:
+        return ErrorCategory.TRANSIENT
+    elif code == 40011027:  # Access token invalid or expired.
+        return ErrorCategory.AUTHENTICATION
     if status == 401 or code in _AUTH:
         return ErrorCategory.AUTHENTICATION
     if status == 403 or code in _PERMISSION:
