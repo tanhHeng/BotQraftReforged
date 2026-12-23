@@ -97,6 +97,19 @@ class QQCommandSource(CommandSource):
         """
         return self.get_server().reply(self, message, refer_msg=refer_msg, suggestions=suggestions, return_future=return_future)
 
+    def reply_private(self: Self, message: str | QTextBase | QMediaBase, *, suggestions: Sequence[str] | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
+        """Reply to the author in C2C without quoting, sharing the original message's reply limit.
+
+        :param message: Text evaluated in this source's preferred language, or media uploaded to C2C.
+        :param suggestions: Up to three non-blank prompts for text or Markdown.
+        :param return_future: Whether to expose the concurrent future without waiting for delivery.
+        :return: The requested future or None. QQ rejects non-friends with PlatformError on the future.
+        :raises TypeError: Suggestions are a single string or contain a non-string item.
+        :raises ValueError: The author ID or suggestions are invalid, or suggestions accompany media.
+        :raises PassiveReplyExpiredError: The original passive context is missing or expired.
+        """
+        return self.get_server().reply_private(self, message, suggestions=suggestions, return_future=return_future)
+
 
 class ConsoleSource(CommandSource):
     """Framework administration source, not accepted by the public execute_command API."""

@@ -299,7 +299,8 @@ class MessageSender:
 
     def _send(self: Self, route: Route, message: str | QTextBase | QMediaBase, *,
               refer_msg: QQMessageReceived | QQMessageReceipt | None = None, suggestions: Sequence[str] | None = None,
-              msg_id: str | None = None, event_id: str | None = None, passive_context: QQEvent | None = None) -> Future[QQMessageReceipt]:
+              msg_id: str | None = None, event_id: str | None = None, passive_context: QQEvent | None = None,
+              passive_route: Route | None = None) -> Future[QQMessageReceipt]:
         # Passive callers pass exactly one validated association ID together with its original event.
         media = message if isinstance(message, QMediaBase) else None
         payload, images = ({}, {}) if media is not None else self._content(message)
@@ -324,7 +325,7 @@ class MessageSender:
         deadline = None
         if msg_id is not None or event_id is not None:
             field, association = ('msg_id', msg_id) if msg_id is not None else ('event_id', event_id)
-            sequence = self._passive_seq(route, field, association, passive_context)
+            sequence = self._passive_seq(passive_route or route, field, association, passive_context)
             deadline = passive_context._passive_deadline
             payload[field] = association
             if msg_id is not None:
@@ -434,8 +435,18 @@ class MessageSender:
                     raise
                 await asyncio.sleep(delay)
 
+    def _reply_origin(self: Self, source: "QQCommandSource") -> tuple[QQMessageReceived, str]:
+        from botqraft.command.command_source import QQCommandSource
+        if not isinstance(source, QQCommandSource) or source._runtime is not self.runtime:
+            raise TypeError('reply requires a real QQ source from this Runtime')
+        msg_id = self._string(source.msg_id, 'source msg_id')
+        origin = source.message_received
+        if not isinstance(origin, QQMessageReceived):
+            raise ValueError('source has no original incoming message')
+        return origin, msg_id
+
     def reply(self: Self, source: "QQCommandSource", message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | bool | None = None, suggestions: Sequence[str] | None = None) -> Future[QQMessageReceipt]:
-        """Submit a passive reply using the command source original message and target.
+        """Submit a passive reply to the command source's original conversation.
         
         :param source: QQ command source with an original incoming message and non-empty message ID.
         :param message: Literal or typed QQ text, or media uploaded before the passive reply is sent.
@@ -443,19 +454,33 @@ class MessageSender:
         :param suggestions: Up to three non-blank prompts for C2C text or Markdown. Groups omit them.
         :return: A future yielding the successful receipt or the operation exception.
         """
-        from botqraft.command.command_source import QQCommandSource
-        if not isinstance(source, QQCommandSource):
-            raise TypeError('reply requires QQCommandSource')
-        msg_id = self._string(source.msg_id, 'source msg_id')
-        origin = source.message_received
-        if not isinstance(origin, QQMessageReceived):
-            raise ValueError('source has no original incoming message')
+        origin, msg_id = self._reply_origin(source)
         if refer_msg is True:
             refer_msg = origin
         elif refer_msg is False:
             refer_msg = None
-        return self._send(self._incoming_route(origin), message, refer_msg=refer_msg, suggestions=suggestions,
-                          msg_id=msg_id, passive_context=origin)
+        with source.preferred_language_context():
+            return self._send(self._incoming_route(origin), message, refer_msg=refer_msg, suggestions=suggestions,
+                              msg_id=msg_id, passive_context=origin)
+
+    def reply_private(self: Self, source: "QQCommandSource", message: str | QTextBase | QMediaBase, *, suggestions: Sequence[str] | None = None) -> Future[QQMessageReceipt]:
+        """Send to the author in C2C using the original conversation's passive window and sequence.
+
+        :param source: Original QQ command source from this runtime.
+        :param message: Text evaluated in the source's preferred language, or media uploaded to C2C.
+        :param suggestions: Up to three non-blank prompts for text or Markdown.
+        :return: A future yielding the C2C receipt or the operation exception.
+        """
+        origin, msg_id = self._reply_origin(source)
+        passive_route = self._incoming_route(origin)
+        target = passive_route
+        if passive_route.scene == 'group':
+            # Observed author.id equals the sender's C2C user_openid; QQ does not document this.
+            author = origin.raw_payload['d'].get('author')
+            target = Route.of('c2c', author.get('id') if isinstance(author, dict) else None, 'author.id')
+        with source.preferred_language_context():
+            return self._send(target, message, suggestions=suggestions, msg_id=msg_id, passive_context=origin,
+                              passive_route=passive_route)
 
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None) -> Future[QQMessageReceipt]:
         """Submit a passive group reply associated with an original supported relationship event.

@@ -242,11 +242,22 @@ class ServerInterfaceMixin:
         :raises TypeError: Suggestions are a single string or contain a non-string item.
         :raises ValueError: Suggestions are blank, exceed three items or accompany media.
         """
-        from botqraft.command.command_source import QQCommandSource
-        if not isinstance(source, QQCommandSource) or source._runtime is not self._runtime:
-            raise TypeError('reply requires a real QQ source from this Runtime')
-        with source.preferred_language_context():
-            future = self._runtime.sender.reply(source, message, refer_msg=refer_msg, suggestions=suggestions)
+        future = self._runtime.sender.reply(source, message, refer_msg=refer_msg, suggestions=suggestions)
+        return future if return_future else None
+
+    def reply_private(self: Self, source: QQCommandSource, message: str | QTextBase | QMediaBase, *, suggestions: Sequence[str] | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
+        """Reply in C2C without quoting, sharing the original message's reply window and count.
+
+        :param source: Original QQ command source from this runtime. The author must be the bot's friend.
+        :param message: Text evaluated in the source's preferred language, or media uploaded to C2C.
+        :param suggestions: Up to three non-blank prompts for text or Markdown.
+        :param return_future: Whether to return the submitted concurrent future without waiting for delivery.
+        :return: A future resolving to the C2C receipt when requested, otherwise None. QQ reports a missing friendship as PlatformError on the future.
+        :raises TypeError: The source is not from this runtime or suggestions are not a sequence of strings.
+        :raises ValueError: The author ID or suggestions are invalid, or suggestions accompany media.
+        :raises PassiveReplyExpiredError: The original passive context is missing or expired.
+        """
+        future = self._runtime.sender.reply_private(source, message, suggestions=suggestions)
         return future if return_future else None
 
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:

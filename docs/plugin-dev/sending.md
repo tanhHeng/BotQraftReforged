@@ -44,7 +44,7 @@ def notify_later(server: QQPluginServerInterface, source: QQCommandSource):
 `send` 不接受 `User`。用户对象回答"是谁"，发送目标回答"发到哪里"，两者分开写，读代码时就不用猜消息会进群还是进私聊：
 
 - 发到群：使用 `Group`，或在群消息的命令里用 `source.target`。
-- 发到私聊：使用 `C2C`，或在 C2C 消息的命令里用 `source.target`。群消息里的用户不带私聊地址，没法拿它发起私聊。
+- 发到私聊：使用 `C2C`，或在 C2C 消息的命令里用 `source.target`。群消息里的用户不带主动发送所需的私聊地址。如果只是想私下回复群消息的发送者，用[私聊回复](reply.md#私聊回复)。
 - 在群里 AT 某人：AT 是消息内容的一部分，用 `QTextAt` 拼进消息里，见[提及用户](markdown.md#提及用户)。`QTextAt(source.user)` 读的是 `member_openid`，而只有群消息里的用户才带这个字段，所以下面的例子只适用于群消息里的命令。
 
 ```python

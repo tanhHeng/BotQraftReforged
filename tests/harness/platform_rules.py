@@ -49,6 +49,7 @@ class _Association:
     scene: str
     conversation: str
     at: float
+    author_id: str | None = None
     replies: int = 0
 
 
@@ -81,7 +82,9 @@ class SendRules:
         now = time.monotonic()
         self._events[envelope_id] = _Association(event_type, *route, now)
         if event_type in MESSAGE_EVENT_SCENES and isinstance(data.get('id'), str):
-            self._received.setdefault(data['id'], _Association(event_type, *route, now))
+            author = data.get('author')
+            author_id = author.get('id') if isinstance(author, dict) else None
+            self._received.setdefault(data['id'], _Association(event_type, *route, now, author_id))
 
     def record_file(self, file_info: str, scene: str, conversation: str) -> None:
         self._files[file_info] = (scene, conversation)
@@ -168,7 +171,10 @@ class SendRules:
         if msg_id is None:
             return
         received = self._received.get(msg_id)
-        if received is None or (received.scene, received.conversation) != (scene, conversation):
+        if received is None:
+            raise Rejection(40034024, 'unknown msg_id')
+        private_reply = received.scene == 'group' and scene == 'c2c' and conversation == received.author_id
+        if not private_reply and (received.scene, received.conversation) != (scene, conversation):
             raise Rejection(40034024, 'msg_id is unknown or belongs to another conversation')
         sequence = (msg_id, body.get('msg_seq', 1))
         if sequence in self._sequences:

@@ -40,6 +40,18 @@ source.reply('想查哪一天的天气？', suggestions=['今天', '明天', '�
 
 按 [QQ 的规定](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)，每条建议最多 20 个汉字。框架不检查长度，超长时怎么处理由平台决定，所以请尽量写短一点。
 
+## 私聊回复
+
+想把查询结果只发给群里提问的那个人，用 `source.reply_private(...)` 或 `server.reply_private(source, ...)`：
+
+```python
+source.reply_private('你还有 3 次查询机会。', suggestions=['查询明细'])
+```
+
+用户必须是机器人的好友，否则 QQ 会拒绝发送，返回的 Future 会报告 `PlatformError`。私聊回复和群内回复共用原群消息的 [60 分钟有效期和回复次数](#在有效期内回复)。如果用户本来就在 C2C 私聊里提问，同样的写法就相当于 `source.reply(...)`。`reply_private` 不支持引用消息。
+
+[QQ 的单聊消息接口](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)要求收件人是原群消息的发送者。实际收到的消息日志中，群消息的 `author.id` 与同一用户的 C2C `user_openid` 一致。框架用它来私聊回复，官方文档未明确说明这两个字段相等。
+
 ## 使用原始来源
 
 `QQCommandSource` 从 `botqraft.api.command` 导入。常用字段如下：
