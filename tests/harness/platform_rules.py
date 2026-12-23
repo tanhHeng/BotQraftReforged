@@ -105,6 +105,14 @@ class SendRules:
         msg_type = body.get('msg_type', 0)
         if msg_type not in SEND_SCHEMAS[scene]['msg_types']:
             raise Rejection(340069, 'invalid msg_type {}'.format(msg_type))
+        if 'suggest_prompt' in body:
+            prompts = body['suggest_prompt']
+            if msg_type not in (0, 2) or len(prompts) > 3:
+                raise Rejection(None, 'only text and Markdown accept up to three suggestions')
+            for prompt in prompts:
+                text = prompt.get('text') if isinstance(prompt, dict) else None
+                if not isinstance(text, str) or not text.strip():
+                    raise Rejection(None, 'suggestion text must be a non-empty string')
         if 'markdown' in body and body.get('content'):
             raise Rejection(40034124, 'content must be empty when markdown is set')
         required = {0: 'content', 2: 'markdown', 7: 'media'}.get(msg_type)

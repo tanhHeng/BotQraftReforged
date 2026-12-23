@@ -11,10 +11,10 @@
 主动发送只有一个接口：
 
 ```python
-server.send(target, message, refer_msg=None, return_future=False)
+server.send(target, message, refer_msg=None, suggestions=None, return_future=False)
 ```
 
-`refer_msg` 和 `return_future` 只能按关键字传入。
+`refer_msg`、`suggestions` 和 `return_future` 只能按关键字传入。给 C2C 文本或 Markdown 消息添加[自动建议](reply.md#自动建议)时，用 `suggestions`。群聊会忽略这些建议。
 
 `target` 决定消息发到哪个会话。它只能是下面两种之一，都从 `botqraft.api.types` 导入：
 

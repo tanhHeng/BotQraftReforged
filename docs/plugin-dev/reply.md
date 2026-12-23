@@ -26,6 +26,20 @@ def on_message(server: QQPluginServerInterface, event: QQMessageReceived):
 
 `message` 支持 `str`、`QText`、`QMarkdown`、延迟翻译文本，以及[图片、视频和文件](media.md)。延迟翻译文本会按来源当前偏好的语言翻译后再回复。
 
+## 自动建议
+
+给 C2C 私聊的文本或 Markdown 消息加上 `suggestions`，用户点击一条建议，就会以自己的身份发出这段文字：
+
+```python
+source.reply('想查哪一天的天气？', suggestions=['今天', '明天', '后天'])
+```
+
+`source.reply`、`server.reply` 和 `server.send` 都支持这个参数。同一条命令用在群聊里，消息照常发送，但不显示建议。
+
+传入列表或元组，最多 3 条，每条都要是非空白字符串。空列表表示不加建议。群聊和私聊都会检查这些参数，图片、视频和文件不能附带建议。
+
+按 [QQ 的规定](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_messages.post.html)，每条建议最多 20 个汉字。框架不检查长度，超长时怎么处理由平台决定，所以请尽量写短一点。
+
 ## 使用原始来源
 
 `QQCommandSource` 从 `botqraft.api.command` 导入。常用字段如下：

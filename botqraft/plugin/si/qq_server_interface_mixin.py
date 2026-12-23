@@ -31,6 +31,7 @@ from botqraft.translation.translation_text import QQTranslationText
 from botqraft.utils.exception import UnsupportedOperationError, RuntimeNotReadyError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from botqraft.plugin.plugin_manager import PluginManager
     from botqraft.plugin.si.plugin_server_interface import QQPluginServerInterface
     from botqraft.plugin.si.server_interface import QQServerInterface
@@ -214,32 +215,38 @@ class ServerInterfaceMixin:
         path.mkdir(parents=True, exist_ok=True)
         return str(path)
 
-    def send(self: Self, target: Group | C2C, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
+    def send(self: Self, target: Group | C2C, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, suggestions: Sequence[str] | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
         """Send an active message to a group or C2C conversation.
         
         :param target: Group or C2C conversation, such as source.target. Mentions belong in the message, for example QTextAt.
         :param message: Plain or QQ rich text, including delayed translations evaluated before submission, or media uploaded to the target conversation first.
         :param refer_msg: Optional received message or receipt from the same conversation, using its reference index. This is a quoted reference, not a passive msg_id or event_id.
+        :param suggestions: Up to three non-blank prompts for C2C text or Markdown. Groups omit them.
         :param return_future: Whether to return the submitted concurrent future; False hides the future without waiting.
         :return: A concurrent future resolving to the sent-message receipt when requested, otherwise None.
+        :raises TypeError: Suggestions are a single string or contain a non-string item.
+        :raises ValueError: Suggestions are blank, exceed three items or accompany media.
         """
-        future = self._runtime.sender.send(target, message, refer_msg=refer_msg)
+        future = self._runtime.sender.send(target, message, refer_msg=refer_msg, suggestions=suggestions)
         return future if return_future else None
 
-    def reply(self: Self, source: QQCommandSource, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | bool | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
+    def reply(self: Self, source: QQCommandSource, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | bool | None = None, suggestions: Sequence[str] | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
         """Reply passively to a received QQ command using its original message association.
         
         :param source: Original QQ command source from this runtime. Its received message supplies the passive msg_id; the source's preferred language is used.
         :param message: Plain or QQ rich text, including delayed translations evaluated before submission, or media uploaded before the reply is sent.
         :param refer_msg: True quotes the source message; False or None omits quoting. Otherwise provide a same-conversation received message or receipt with a reference index.
+        :param suggestions: Up to three non-blank prompts for C2C text or Markdown. Groups omit them.
         :param return_future: Whether to return the submitted concurrent future; False hides the future without waiting.
         :return: A concurrent future resolving to the sent-message receipt when requested, otherwise None.
+        :raises TypeError: Suggestions are a single string or contain a non-string item.
+        :raises ValueError: Suggestions are blank, exceed three items or accompany media.
         """
         from botqraft.command.command_source import QQCommandSource
         if not isinstance(source, QQCommandSource) or source._runtime is not self._runtime:
             raise TypeError('reply requires a real QQ source from this Runtime')
         with source.preferred_language_context():
-            future = self._runtime.sender.reply(source, message, refer_msg=refer_msg)
+            future = self._runtime.sender.reply(source, message, refer_msg=refer_msg, suggestions=suggestions)
         return future if return_future else None
 
     def reply_event(self: Self, event: QQEvent, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:

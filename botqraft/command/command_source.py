@@ -12,6 +12,7 @@ from botqraft.message.qtext.text import QTextBase
 from botqraft.message.user import C2C, Group
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from botqraft.plugin.si.server_interface import QQServerInterface
     from botqraft.runtime import Runtime
 
@@ -83,15 +84,18 @@ class QQCommandSource(CommandSource):
         with self._runtime.translation_manager.language_context(self.get_preference().language):
             yield
 
-    def reply(self: Self, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | bool | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
+    def reply(self: Self, message: str | QTextBase | QMediaBase, *, refer_msg: QQMessageReceived | QQMessageReceipt | bool | None = None, suggestions: Sequence[str] | None = None, return_future: bool = False) -> Future[QQMessageReceipt] | None:
         """Reply using the original received message's passive association.
         
         :param message: Plain or QQ text, evaluated in this source's preferred language, or media uploaded before the reply is sent.
         :param refer_msg: True quotes the triggering message; False or None omits quoting. A same-conversation message or receipt selects another reference.
+        :param suggestions: Up to three non-blank prompts for C2C text or Markdown. Groups omit them.
         :param return_future: Whether to expose the concurrent future; False does not wait for delivery.
         :return: A future resolving to the sent receipt when requested, otherwise None.
+        :raises TypeError: Suggestions are a single string or contain a non-string item.
+        :raises ValueError: Suggestions are blank, exceed three items or accompany media.
         """
-        return self.get_server().reply(self, message, refer_msg=refer_msg, return_future=return_future)
+        return self.get_server().reply(self, message, refer_msg=refer_msg, suggestions=suggestions, return_future=return_future)
 
 
 class ConsoleSource(CommandSource):
