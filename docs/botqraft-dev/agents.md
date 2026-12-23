@@ -31,7 +31,7 @@ This is the source repository of the BotQraft framework itself: a Python framewo
 
 - Three execution lanes: a network event loop on its own thread (gateway, HTTP); a single-threaded synchronous executor (plugin callbacks, commands, plugin load and unload); an asynchronous executor (plugin coroutines). Never block the network loop, and never make code wait on the executor it is running on.
 - Every QQ send is validated by `MessageSender` before being submitted to the network loop. Failures are delivered through Futures and logged exactly once via `observe_future` / `report_error`. New send paths must use the same chain.
-- Passive reply contexts are kept per scene: 300 seconds for groups, 3600 seconds for C2C (`MessageSender.PASSIVE_LIFETIME`).
+- Passive reply contexts are kept per scene: 3600 seconds for both groups and C2C (`MessageSender.PASSIVE_LIFETIME`).
 - Credentials and access tokens must never appear in logs. New sensitive fields must be wired into the logger's `secret_filter` and the raw-response log redaction.
 - After a gateway disconnect the client identifies again instead of resuming; reconnects do not fire `on_botqraft_start` again.
 

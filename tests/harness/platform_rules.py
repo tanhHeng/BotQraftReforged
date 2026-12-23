@@ -16,7 +16,7 @@ SEND_SCHEMAS = {scene: json.loads((_REQUESTS / (scene + '_messages.json')).read_
                 for scene in ('group', 'c2c')}
 
 # 消息收发概述 > 被动消息: validity window in seconds and replies allowed per received message.
-PASSIVE_LIMITS = {'group': (300, 5), 'c2c': (3600, 4)}
+PASSIVE_LIMITS = {'group': (3600, 5), 'c2c': (3600, 4)}
 MESSAGE_EVENT_SCENES = {'GROUP_AT_MESSAGE_CREATE': 'group', 'GROUP_MESSAGE_CREATE': 'group', 'C2C_MESSAGE_CREATE': 'c2c'}
 # 素材管理: per-bot image limit and the accepted extension/Content-Type pairs.
 MEDIA_STORE_LIMIT = 100
