@@ -3,7 +3,7 @@ https://bot.q.qq.com/wiki/develop/api-v2/dev-prepare/api-call-guide.html
 """
 import pytest
 
-from botqraft.network.exception import ErrorCategory, PlatformError, ResultUnknownError
+from botqraft.network.exception import ErrorCategory, NetworkError, PlatformError, ResultUnknownError
 
 from harness import faults
 
@@ -74,6 +74,17 @@ async def test_credential_codes_do_not_follow_the_openapi_rules(network_factory,
     platform.fail('POST', TOKEN_PATH, faults.reject(code, status=status))
     error = await rejection(stack, provider.get_token())
     assert (error.category, error.code) == (category, code)
+
+
+async def test_interrupted_token_fetch_leaves_the_waiting_write_definitely_unsent(network_factory, platform):
+    stack = await network_factory()
+    api = stack.runtime.api_client
+    api.token_provider.invalidate(platform.tokens[-1])
+    platform.fail('POST', TOKEN_PATH, faults.drop_connection())
+    with pytest.raises(NetworkError) as raised:
+        await stack.call(api.delete_panel('unsent'))
+    assert (raised.value.category, raised.value.retryable) == (ErrorCategory.NETWORK, True)
+    assert platform.calls_to('DELETE', '/v2/panels/unsent') == []
 
 
 @pytest.mark.parametrize('err_code', [304023, 304024])

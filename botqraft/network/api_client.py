@@ -210,7 +210,8 @@ class ApiClient:
                                          http_code=status, trace_id=trace_id) from None
             raise
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as error:
-            cls = ResultUnknownError if modifying and context.sent else NetworkError
+            # Fetching a token is safe to repeat, so an interrupted fetch leaves the waiting operation definitely unsent.
+            cls = ResultUnknownError if modifying and context.sent and not credential else NetworkError
             # No URL/header/response dump: aiohttp exceptions may retain authorization.
             reason = sanitize(f'{operation}: {type(error).__name__}', self.token_provider.secrets)
             raise cls(reason, http_code=status, trace_id=trace_id) from None
