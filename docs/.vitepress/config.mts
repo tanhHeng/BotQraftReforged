@@ -86,9 +86,10 @@ export default defineConfig({
           {
             text: "参考与示例",
             items: [
-              { text: "API 参考", link: "/api-reference/" },
               { text: "今日人品示例", link: "/plugin-dev/jrrp-plugin" },
               { text: "用 AI Agent 开发插件", link: "/plugin-dev/agents" },
+              // Keep last: pagination uses the first occurrence of a link, and the API section follows.
+              { text: "API 参考", link: "/api-reference/" },
             ],
           },
         ],
