@@ -146,6 +146,24 @@ async def test_help_change_during_backoff_retains_only_platform_deadline(panel, 
     assert writes == [(panel.c2c, 1, 'replacement'), (panel.group, 120, 'replacement')]
 
 
+@pytest.mark.parametrize(('field', 'text', 'accepted'), [
+    ('message', '描' * 15, True), ('message', '描' * 15 + 'a', False),
+    ('message', 'a' * 30, True), ('message', 'a' * 31, False),
+    ('prefix', '/' + '令' * 6 + 'a', True), ('prefix', '/' + '令' * 7, False),
+])
+async def test_chinese_characters_count_as_two_towards_panel_limits(panel, platform, field, text, accepted):
+    setattr(panel.help, field, text)
+    await panel.run()
+    status = panel.sync.get_status('group')
+    if accepted:
+        assert status.state == PanelState.ACTIVE
+        assert platform.panel_items('group')[0]['desc' if field == 'message' else 'name'] == text
+    else:
+        assert status.state == PanelState.FAILED
+        assert 'too long' in status.reason
+        assert platform.calls_to('PUT', panel.group) == []
+
+
 @pytest.mark.parametrize(('fault', 'state'), [(faults.reject(40030001), PanelState.FAILED),
                                              (faults.audit_pending(), PanelState.UNKNOWN)])
 async def test_definite_rejection_and_unknown_result_stop_writing(panel, platform, fault, state):

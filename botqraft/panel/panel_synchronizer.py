@@ -12,6 +12,7 @@ from threading import RLock
 import time
 from typing import TYPE_CHECKING, TypeAlias
 from typing_extensions import Self
+from unicodedata import east_asian_width
 
 from mcdreforged.utils.translation_utils import translate_from_dict
 from botqraft.network.exception import NetworkError, ResultUnknownError
@@ -106,8 +107,12 @@ class PanelSynchronizer:
 
     @staticmethod
     def _field(text: str, name: str, maximum: int) -> str:
-        if not isinstance(text, str) or not text or len(text) > maximum:
-            raise ValueError(f'panel {name} must contain 1..{maximum} characters')
+        if not isinstance(text, str) or not text:
+            raise ValueError(f'panel {name} must be a non-empty string')
+        # QQ counts a Chinese character as two; full-width punctuation is assumed to count the same.
+        length = sum(2 if east_asian_width(char) in 'WF' else 1 for char in text)
+        if length > maximum:
+            raise ValueError(f'panel {name} is too long: {length} > {maximum} (a Chinese character counts as 2): {text!r}')
         if any(ord(char) < 32 or ord(char) == 127 for char in text):
             raise ValueError(f'panel {name} contains control characters')
         return text
