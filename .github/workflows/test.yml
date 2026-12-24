@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Lets the release workflow require the same checks.
+  workflow_call:
 
 permissions:
   contents: read
