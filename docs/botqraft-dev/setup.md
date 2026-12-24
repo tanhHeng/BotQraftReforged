@@ -87,7 +87,7 @@ python -m build
 
 1. 修改 `core_constant.py` 里的 `VERSION`，并在 `CHANGELOG.md` 最上面加一节 `# v<版本号>`，按“概览”“News”“Fixes”“升级须知”写好更新说明，没有内容的部分可以省略。
 2. 提交并推送到 `main`，等 CI 通过。
-3. 推送和版本号一致的标签，例如 `git tag v0.1.0`，再执行 `git push origin v0.1.0`。
+3. 推送和版本号一致的标签，例如 `git tag -m "v0.1.0" v0.1.0`，再执行 `git push origin v0.1.0`。
 
 推送标签后，`.github/workflows/release.yml` 会重新跑一遍测试、构建发行包、上传到 PyPI，再用 `CHANGELOG.md` 里最新的一节创建 GitHub Release。标签和版本号对不上时，流程会在上传前停下。
 
