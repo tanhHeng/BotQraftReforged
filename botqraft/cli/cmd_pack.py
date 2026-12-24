@@ -1,4 +1,4 @@
-"""Reuse MCDR 2.16.2's pack implementation with a private filename binding.
+"""Reuse MCDR 2.16's pack implementation with a private filename binding.
 
 The upstream function has no metadata-path parameter. A separate globals mapping
 changes that one dependency for this callable only: the native module, constants,

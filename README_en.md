@@ -23,7 +23,7 @@ Requires **Python 3.11 or later**:
 python -m pip install botqraft
 ```
 
-MCDR 2.16.2 is a code dependency, not the runtime host; no Minecraft server is required. Then follow the [quick start](https://botqraft.tanh.moe/quick-start/) (in Chinese) to create and start an instance.
+MCDR 2.16.x is a code dependency, not the runtime host; no Minecraft server is required. Then follow the [quick start](https://botqraft.tanh.moe/quick-start/) (in Chinese) to create and start an instance.
 
 ## Documentation
 

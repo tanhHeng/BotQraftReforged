@@ -39,6 +39,6 @@
 
 ### 注意
 
-- BotQraft 固定依赖 MCDReforged 2.16.2。同一个 Python 环境中已有其他版本的 MCDR 时，安装会替换它，请使用虚拟环境隔开
+- BotQraft 依赖 MCDReforged 2.16.x（`>=2.16.0,<2.17`）。同一个 Python 环境中装有其他系列的 MCDR 时，安装会替换它，请使用虚拟环境隔开
 - Markdown、主动消息等功能取决于机器人账号的平台权限
 - 此前从源码安装并打包过插件的，请将 `.mcdr` 后缀**手动修改**为 `.botqraft`；框架会忽略 `.mcdr` 文件

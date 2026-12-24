@@ -6,7 +6,7 @@
 ## 环境依赖
 
 - Python 3.11 及以上版本
-- MCDReforged 2.16.2
+- MCDReforged 2.16.x
 - ruamel.yaml 0.17.23 及以上版本
 
 一般来说，你不需要手动安装这些依赖，让我们直接使用 pip ！

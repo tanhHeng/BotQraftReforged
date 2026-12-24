@@ -23,7 +23,7 @@ BotQraftReforged 继承了 MCDR 的插件开发、指令管理、权限管理等
 python -m pip install botqraft
 ```
 
-MCDR 2.16.2 是代码依赖，不是宿主；无需 Minecraft 服务端。接下来照着[快速上手](https://botqraft.tanh.moe/quick-start/)创建并启动实例。
+MCDR 2.16.x 是代码依赖，不是宿主；无需 Minecraft 服务端。接下来照着[快速上手](https://botqraft.tanh.moe/quick-start/)创建并启动实例。
 
 ## 文档
 

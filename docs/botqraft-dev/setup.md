@@ -13,9 +13,9 @@ python -m pip install -r requirements.dev.txt
 
 这里用可编辑安装（`-e`）。装好后 Python 导入的是你正在改的源码目录，改完不用重装就生效。
 
-`requirements.txt` 里是运行时依赖：MCDReforged 2.16.2、aiohttp 与 ruamel.yaml。`requirements.dev.txt` 在这些之外，还会装上 `build` 和 `requirements.docs.txt` 里的 `docs` 可选依赖（beautifulsoup4 与 markdownify）。
+`requirements.txt` 里是运行时依赖：MCDReforged、aiohttp 与 ruamel.yaml。`requirements.dev.txt` 在这些之外，还会装上 `build` 和 `requirements.docs.txt` 里的 `docs` 可选依赖（beautifulsoup4 与 markdownify）。
 
-MCDReforged 固定在 2.16.2，aiohttp 限定在 3.x，只有 `ruamel.yaml` 没写版本上界，会装成当前最新版。如果你在验证兼容的版本区间，请显式固定版本。
+MCDReforged 限定在 2.16.x，aiohttp 限定在 3.x，`ruamel.yaml` 没写版本上界；默认都会装成范围内的最新版。CI 会分别测试最低的 MCDReforged 2.16.0 和最新的 2.16.x。想在本地复现最低版本的结果，再执行一次 `python -m pip install "MCDReforged==2.16.0"`。
 
 BotQraft 独立运行，MCDR 只作为 Python 依赖安装。你不需要另外搭一个 MCDR 服务端。
 

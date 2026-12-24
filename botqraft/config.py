@@ -99,7 +99,7 @@ def load_resource_yaml(resource_path: str) -> dict[str, Any]:
 
 
 class ResourceStorageMixin:
-    """Replace only the native package-bound lazy resource provider (MCDR 2.16.2)."""
+    """Replace only the native package-bound lazy resource provider (MCDR 2.16)."""
     def __init__(self: Self, logger: logging.Logger, path: str | PathLike[str], resource_path: str) -> None:
         """Bind native YAML storage to a BotQraft resource template.
         
