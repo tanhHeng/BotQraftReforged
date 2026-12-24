@@ -55,5 +55,5 @@ def on_load(server: QQPluginServerInterface, prev_module: ModuleType | None) -> 
     # Help resolves this language dictionary for the viewer or panel language.
     server.register_help_message('/echo', {
         'zh_cn': '复述提供的文本和图片',
-        'en_us': 'Echo the supplied text and images',
+        'en_us': 'Echo text and images',
     })
