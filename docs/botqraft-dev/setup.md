@@ -83,6 +83,16 @@ python -m build
 
 版本的唯一来源是 `botqraft/constants/core_constant.py` 里的 `VERSION`，`pyproject.toml` 从它读取。不要在别处再写一遍版本号。
 
+## 发布新版本
+
+1. 修改 `core_constant.py` 里的 `VERSION`，并在 `CHANGELOG.md` 最上面加一节 `# v<版本号>`，按“概览”“News”“Fixes”“升级须知”写好更新说明，没有内容的部分可以省略。
+2. 提交并推送到 `main`，等 CI 通过。
+3. 推送和版本号一致的标签，例如 `git tag v0.1.0`，再执行 `git push origin v0.1.0`。
+
+推送标签后，`.github/workflows/release.yml` 会重新跑一遍测试、构建发行包、上传到 PyPI，再用 `CHANGELOG.md` 里最新的一节创建 GitHub Release。标签和版本号对不上时，流程会在上传前停下。
+
+PyPI 上的版本号只能用一次，删除后也不能重新上传同一个版本。发现问题时，请发布一个新版本。
+
 ## 验证文档示例
 
 改完源码后，用下面三个示例确认公开接口还能用。

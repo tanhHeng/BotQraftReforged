@@ -6,13 +6,11 @@
 
 ## 安装与初始化
 
-BotQraft 目前从源码安装。在源码根目录执行：
+还没安装的话，执行：
 
 ```bash
-python -m pip install .
+python -m pip install botqraft
 ```
-
-安装渠道目前就是源码仓库，PyPI 发布可用后再改用包名安装。
 
 查询版本时，下面任意一条命令都可以。它们只输出版本信息：
 
@@ -22,9 +20,9 @@ python -m botqraft --version
 botqraft version
 ```
 
-本页把命令统一写成 `botqraft init`、`botqraft start`、`botqraft pack` 这种形式。在源码目录里，`python -m botqraft <子命令>` 和它完全等价。
+本页把命令统一写成 `botqraft init`、`botqraft start`、`botqraft pack` 这种形式。`python -m botqraft <子命令>` 和它完全等价。
 
-接下来，把运行实例和源码分开存放。在你选定的位置创建一个空目录：
+接下来，给运行实例单独准备一个位置。在你选定的地方创建一个空目录：
 
 ```bash
 mkdir botqraft-run

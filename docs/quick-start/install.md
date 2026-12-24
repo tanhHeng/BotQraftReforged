@@ -13,15 +13,11 @@
 
 ## 开始安装
 
-BotQraft 目前尚未发布到 PyPI，因此我们需要从源码安装。请依次执行以下命令：
+依次执行以下命令：
 
 ```bash
-# 克隆 BotQraft 仓库
-git clone https://github.com/tanhHeng/BotQraftReforged.git
-cd BotQraftReforged
-
 # 安装 BotQraft
-python -m pip install .
+python -m pip install botqraft
 
 # 验证安装是否成功
 botqraft --version
@@ -31,9 +27,21 @@ botqraft --version
 
 这次安装会把 BotQraft 装进当前 Python 环境，之后你可以在任意目录创建实例。
 
-要在实例里放插件，可以看[添加插件](./add-plugins.md)。想改 BotQraft 源码本身，请改用可编辑安装，见[本地开发与验证](../botqraft-dev/setup.md)。
+以后想升级到新版本，执行 `python -m pip install --upgrade botqraft`。升级前先看一眼[更新日志](https://github.com/tanhHeng/BotQraftReforged/blob/main/CHANGELOG.md)。
+
+要在实例里放插件，可以看[添加插件](./add-plugins.md)。
 
 ## 其他安装方式
+
+想用还没发布的最新代码，可以从源码安装：
+
+```bash
+git clone https://github.com/tanhHeng/BotQraftReforged.git
+cd BotQraftReforged
+python -m pip install .
+```
+
+想改 BotQraft 源码本身，请改用可编辑安装，见[本地开发与验证](../botqraft-dev/setup.md)。
 
 如果你希望使用虚拟环境来隔离 BotQraft 的依赖——
 

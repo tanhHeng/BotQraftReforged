@@ -1,6 +1,6 @@
 # BotQraftReforged
 
-**中文** | [English](README_en.md)
+**中文** | [English](https://github.com/tanhHeng/BotQraftReforged/blob/main/README_en.md)
 
 > 一个基于 [MCDReforged](https://github.com/MCDReforged/MCDReforged) 的、适配官方 QQ 机器人的开发框架。
 
@@ -15,7 +15,15 @@ BotQraftReforged 继承了 MCDR 的插件开发、指令管理、权限管理等
 - 提供被动回复、文本、Markdown、键盘及帮助面板等 QQ 接口。
 - 支持单文件、目录和压缩插件，便于开发与分发。
 
-需要 **Python 3.11 或以上**。MCDR 2.16.2 是代码依赖，不是宿主；无需 Minecraft 服务端。
+## 安装
+
+需要 **Python 3.11 或以上**：
+
+```bash
+python -m pip install botqraft
+```
+
+MCDR 2.16.2 是代码依赖，不是宿主；无需 Minecraft 服务端。接下来照着[快速上手](https://botqraft.tanh.moe/quick-start/)创建并启动实例。
 
 ## 文档
 

@@ -15,7 +15,15 @@ BotQraftReforged builds on MCDR's plugin development, command management, permis
 - Provides QQ interfaces for passive replies, text, Markdown, keyboards, and command panels.
 - Supports single-file, directory, and packed plugins for development and distribution.
 
-Requires **Python 3.11 or later**. MCDR 2.16.2 is a code dependency, not the runtime host; no Minecraft server is required.
+## Installation
+
+Requires **Python 3.11 or later**:
+
+```bash
+python -m pip install botqraft
+```
+
+MCDR 2.16.2 is a code dependency, not the runtime host; no Minecraft server is required. Then follow the [quick start](https://botqraft.tanh.moe/quick-start/) (in Chinese) to create and start an instance.
 
 ## Documentation
 
