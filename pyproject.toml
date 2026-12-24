@@ -1,18 +1,31 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "botqraft"
 dynamic = ["version", "dependencies", "optional-dependencies"]
-description = "Independent QQ bot framework using native MCDReforged plugin and command primitives"
+description = "Plugin framework for official QQ bots, built on MCDReforged"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "LGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "tanhHeng" }]
+keywords = ["qq", "qqbot", "bot", "mcdreforged", "plugin"]
 classifiers = [
+  "Development Status :: 4 - Beta",
+  "Natural Language :: Chinese (Simplified)",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3 :: Only",
+  "Topic :: Communications :: Chat",
   "Typing :: Typed",
 ]
+
+[project.urls]
+Documentation = "https://botqraft.tanh.moe/"
+Source = "https://github.com/tanhHeng/BotQraftReforged"
+Issues = "https://github.com/tanhHeng/BotQraftReforged/issues"
+Changelog = "https://github.com/tanhHeng/BotQraftReforged/blob/main/CHANGELOG.md"
 
 [project.scripts]
 botqraft = "botqraft.entrypoint:entrypoint"
