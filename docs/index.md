@@ -33,7 +33,7 @@ features:
   - icon:
       src: /icons/package.svg
     title: 文件即插件
-    details: .py或.pyz，放进 plugins/ 目录就加载。
+    details: .py 或 .botqraft，放进 plugins/ 目录就加载。
     link: /plugin-dev/basic
     linkText: 插件是怎么运行的
   - icon:

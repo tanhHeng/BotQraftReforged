@@ -5,7 +5,7 @@ from .type.regular_plugin import RegularPlugin
 if TYPE_CHECKING:
     from .plugin_manager import PluginManager
 from pathlib import Path
-from mcdreforged.constants import plugin_constant
+from botqraft.constants import plugin_constant
 from .type.solo_plugin import SoloPlugin
 from .type.directory_plugin import DirectoryPlugin
 from .type.packed_plugin import PackedPlugin

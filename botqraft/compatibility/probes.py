@@ -127,7 +127,7 @@ def on_unload(server: QQPluginServerInterface) -> None:
 def _write_fixtures() -> dict[str, Path]:
     paths = {'cap_solo': Path('plugins/cap_solo.py'),
              'cap_directory': Path('plugins/cap_directory'),
-             'cap_packed': Path('plugins/cap_packed.mcdr')}
+             'cap_packed': Path('plugins/cap_packed.botqraft')}
     paths['cap_solo'].write_text(_plugin_code('cap_solo', solo=True, decorated=True), encoding='utf8')
     for identity, dependency in [('cap_directory', 'cap_solo'), ('cap_packed', 'cap_directory')]:
         metadata = json.dumps({'id': identity, 'version': '1.0.0', 'name': 'Capability ' + identity,

@@ -41,7 +41,7 @@ def on_load(server: QQPluginServerInterface, prev_module: ModuleType | None) -> 
 
 - 单个 `.py` 文件；
 - 带 `botqraft.plugin.json` 的文件夹；
-- 压缩包（`.mcdr`、`.pyz`）。
+- 压缩包（`.botqraft`、`.pyz`）。
 
 找到插件后，框架会读取元数据、导入代码，再按顺序调用生命周期函数，下一节细说。
 

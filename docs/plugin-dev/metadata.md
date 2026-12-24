@@ -139,6 +139,6 @@ Python 第三方库默认写在目录插件或压缩插件根目录的 `requirem
 
 把翻译目录 `lang` 和其他只读资源列进 `resources`，它们就会随插件归档一起分发。打包时，每一项都会以自己的名字放到归档根目录。所以这里只列插件根目录下的直接子项，例如 `assets`，不要写 `assets/images` 这样的嵌套路径。运行时，用 `server.open_bundled_file('assets/help.txt')` 读取这些资源。需要保存的可写数据，则放进 `server.get_data_folder()` 返回的目录。
 
-`archive_name` 里的 `{id}` 和 `{version}` 会被替换成插件 ID 和版本。省略模板时，打包命令用去掉空格的展示名称和版本生成 `<name>-v<version>`；展示名称为空时改用 ID。如果名称缺少受支持的后缀，命令会自动加上 `.mcdr`。想用 `.pyz`，就在模板或 `-n` 里把后缀写明。
+`archive_name` 里的 `{id}` 和 `{version}` 会被替换成插件 ID 和版本。省略模板时，打包命令用去掉空格的展示名称和版本生成 `<name>-v<version>`；展示名称为空时改用 ID。如果名称缺少受支持的后缀，命令会自动加上 `.botqraft`。想用 `.pyz`，就在模板或 `-n` 里把后缀写明。
 
 接下来，照着[插件格式](plugin-format.md)整理目录，再打包分发。

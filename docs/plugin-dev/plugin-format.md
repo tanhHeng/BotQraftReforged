@@ -16,7 +16,7 @@
 
 开始之前，先准备一个已经初始化好的 BotQraft 实例。插件目录默认是实例里的 `plugins/`，也可以用 `plugin_directories` 修改，配置方法见[实例配置](../quick-start/configuration.md)。
 
-`.mcdr` 和 `.pyz` 都可以看成装着插件的压缩包。包里的元数据、入口代码和资源要按 BotQraft 的约定摆放，这套摆放规则就叫"归档约定"。两种后缀用的是同一套归档约定，互换后缀不影响加载。
+`.botqraft` 和 `.pyz` 都可以看成装着插件的压缩包。包里的元数据、入口代码和资源要按 BotQraft 的约定摆放，这套摆放规则就叫"归档约定"。两种后缀用的是同一套归档约定，互换后缀不影响加载。`botqraft pack` 默认生成 `.botqraft`。
 
 文件第一行以 `#!` 开头的解释器声明叫 shebang，例如 `#!/usr/bin/env python3`。加了 shebang 的归档，BotQraft 照样能加载。不过打包结果里没有 `__main__.py`，所以它不能当作独立程序直接运行；框架和机器人凭据都由运行实例提供。
 
@@ -109,7 +109,7 @@ botqraft pack -i example -o packed_plugins --ignore-file .gitignore --shebang "/
 
 ## 安装与更新
 
-把实际生成的 `.mcdr` 或 `.pyz` 直接放进实例配置的插件目录，不要解压。然后启动实例；如果实例已经在运行，就执行下面的命令（控制台或超级管理员可用）：
+把实际生成的 `.botqraft` 或 `.pyz` 直接放进实例配置的插件目录，不要解压。然后启动实例；如果实例已经在运行，就执行下面的命令（控制台或超级管理员可用）：
 
 ```text
 /botqraft plugin refresh
