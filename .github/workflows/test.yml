@@ -16,16 +16,18 @@ concurrency:
 
 jobs:
   test:
-    name: Test (${{ matrix.os }}, Python ${{ matrix.python }})
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python }}, MCDR ${{ matrix.mcdr }})
     strategy:
       fail-fast: false
       matrix:
-        # The oldest supported Python and a recent one, one per operating system.
+        # The oldest supported Python and MCDReforged, then recent ones, one pair per operating system.
         include:
           - os: ubuntu-latest
             python: "3.11"
+            mcdr: "2.16.0"
           - os: windows-latest
             python: "3.14"
+            mcdr: "2.16.*"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -38,7 +40,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - name: Install
-        run: python -m pip install -e . -r requirements.dev.txt
+        run: python -m pip install -e . -r requirements.dev.txt "MCDReforged==${{ matrix.mcdr }}"
       - name: Run tests
         run: python -m pytest -q
       - name: Check MCDReforged compatibility
