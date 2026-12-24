@@ -59,9 +59,10 @@ def close_with(platform, code):
     return script
 
 
-async def wait_for_state(gateway, state):
+async def wait_for_failure(log):
+    """Wait for the logged failure; the gateway changes state just before logging, on another thread."""
     async def wait():
-        while gateway.state != state:
+        while not log.failures():
             await asyncio.sleep(0.01)
     await asyncio.wait_for(wait(), timeout=2)
 
@@ -138,7 +139,8 @@ async def test_close_interrupts_the_wait_before_the_next_gateway_discovery(netwo
 @pytest.mark.parametrize('close_code', [4003, 4004])
 async def test_unrecognized_close_codes_do_not_change_recovery(network_factory, platform, close_code):
     stack, log, start = await start_gateway(network_factory, platform, close_with(platform, close_code))
-    await wait_for_state(stack.runtime.gateway, GatewayState.OFFLINE)
+    await wait_for_failure(log)
+    assert stack.runtime.gateway.state == GatewayState.OFFLINE
     assert not start.done()
     assert not stack.runtime.gateway.is_ready()
     assert stack.dispatched == []
