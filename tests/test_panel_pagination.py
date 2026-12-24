@@ -32,6 +32,13 @@ async def test_final_page_may_omit_cursor(network_factory, platform, panel_pages
     assert [query['scope'] for query in panel_queries(platform)] == ['group', 'c2c']
 
 
+async def test_scope_without_panels_may_omit_records(network_factory, platform, panel_pages):
+    stack = await network_factory()
+    panel_pages[:] = [{'is_end': True}]
+    assert await stack.call(stack.runtime.api_client.list_panels('group')) == []
+    assert len(panel_queries(platform)) == 1
+
+
 async def test_collects_all_pages_when_final_cursor_is_omitted(network_factory, platform, panel_pages):
     stack = await network_factory()
     first = {'panel_id': 'first-panel', 'scope': 'group'}
@@ -51,6 +58,7 @@ async def test_empty_cursor_ends_pagination(network_factory, platform, panel_pag
 
 @pytest.mark.parametrize('pages', [
     pytest.param([{'records': [], 'is_end': False}], id='nonterminal-page-without-cursor'),
+    pytest.param([{'next_cursor': 'page-2', 'is_end': False}], id='nonterminal-page-without-records'),
     pytest.param([{'records': [], 'is_end': True, 'next_cursor': None}], id='explicit-null-cursor'),
     pytest.param([{'records': [], 'next_cursor': 'loop', 'is_end': False}] * 2, id='repeated-cursor'),
 ])

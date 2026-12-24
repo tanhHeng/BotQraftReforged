@@ -498,12 +498,14 @@ class ApiClient:
 
     @staticmethod
     def _validate_panel_page(data: dict[str, Any], scope: str, seen: set[str]) -> str | None:
+        # QQ omits empty fields: a final page may lack next_cursor, and also records when the scope has no panels.
+        if data.get('is_end') is True:
+            data.setdefault('records', [])
         if not isinstance(data.get('records'), list):
             return 'invalid panel records'
         for record in data['records']:
             if not isinstance(record, dict) or record.get('scope') != scope or not isinstance(record.get('panel_id'), str) or not record['panel_id']:
                 return 'invalid panel record or wrong scope'
-        # QQ may omit next_cursor when is_end explicitly marks the final page.
         next_cursor = data.get('next_cursor', '' if data.get('is_end') is True else None)
         if not isinstance(next_cursor, str) or not isinstance(data.get('is_end'), bool):
             return 'invalid panel pagination metadata'
