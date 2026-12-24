@@ -12,11 +12,11 @@
 
 三种插件形态的元数据位置不同：
 
-| 插件格式                  | 声明位置                                   |
-| ------------------------- | ------------------------------------------ |
-| 单文件 `.py`              | Python 模块顶层的 `PLUGIN_METADATA` 字典。 |
-| 目录插件                  | 插件根目录的 `botqraft.plugin.json`。      |
-| `.mcdr` / `.pyz` 压缩插件 | 归档根目录的 `botqraft.plugin.json`。      |
+| 插件格式                      | 声明位置                                   |
+| ----------------------------- | ------------------------------------------ |
+| 单文件 `.py`                  | Python 模块顶层的 `PLUGIN_METADATA` 字典。 |
+| 目录插件                      | 插件根目录的 `botqraft.plugin.json`。      |
+| `.botqraft` / `.pyz` 压缩插件 | 归档根目录的 `botqraft.plugin.json`。      |
 
 JSON 元数据的格式和 MCDR Metadata 相同，只是文件名用的是 BotQraft 自己的约定。把单文件插件整理成目录插件时，把元数据全部搬进 JSON，再删掉入口 Python 文件里的 `PLUGIN_METADATA`。
 
